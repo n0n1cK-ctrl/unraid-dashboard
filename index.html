@@ -1,0 +1,933 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>Server-Dashboard</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:#0e1116;overflow:hidden;cursor:none;touch-action:none;user-select:none;-webkit-user-select:none}
+body{font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-variant-numeric:tabular-nums;color:#e8edf3}
+#root{position:absolute;left:0;top:0;width:1280px;height:800px;padding:24px;background:#0e1116;display:flex;flex-direction:column;gap:20px;overflow:hidden;transform-origin:0 0}
+.page{display:none;flex-direction:column;gap:20px;flex:1;min-height:0}.page.on{display:flex}
+.card{background:#171c24;border-radius:20px;padding:24px;min-width:0}
+.label{font-size:16px;font-weight:700;letter-spacing:.12em;color:#9aa7b5}
+.muted{color:#9aa7b5}.soft{color:#c7d0da}
+.poster{flex:none;width:190px;height:282px;border-radius:12px;object-fit:cover;background:#202733;display:block}
+.bar{height:8px;border-radius:4px;background:#2b3442;overflow:hidden}.bar>div{height:8px;border-radius:4px;transition:width .6s}
+#root.tall{height:960px}#root.tall .top{height:420px !important}
+#alert{display:none;flex:none;height:64px;border-radius:16px;background:#8f2a2a;color:#fff;font-size:24px;font-weight:700;align-items:center;gap:14px;padding:0 24px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#root.warn #alert{display:flex}#root.tall.warn .top{height:336px !important}
+.nav{position:absolute;top:50%;margin-top:-90px;width:72px;height:180px;display:flex;align-items:center;z-index:5}.nav span{width:34px;height:88px;display:flex;align-items:center;justify-content:center;font-size:38px;line-height:1;background:rgba(120,140,165,.28);color:rgba(232,237,243,.75)}
+#prev{left:0;justify-content:flex-start}#prev span{border-radius:0 18px 18px 0}#next{right:0;justify-content:flex-end}#next span{border-radius:18px 0 0 18px}.nav:active span{background:rgba(120,140,165,.6)}
+#detail{display:none;position:absolute;left:0;top:0;width:1280px;height:100%;background:#0e1116;z-index:8;overflow:hidden}#detail.on{display:block}
+#close{position:absolute;right:16px;top:14px;width:104px;height:104px;display:flex;align-items:center;justify-content:center;z-index:2}#close span{width:72px;height:72px;border-radius:36px;background:rgba(40,49,63,.92);display:flex;align-items:center;justify-content:center;font-size:34px}
+.tile{background:#171c24;border-radius:20px}.chip{font-size:22px;padding:8px 18px;border-radius:999px;background:rgba(40,49,63,.92);white-space:nowrap}
+#stale{display:none;position:absolute;right:24px;bottom:6px;font-size:14px;color:#f5c542}
+#dots{position:absolute;left:0;right:0;bottom:7px;display:flex;justify-content:center;gap:14px}
+#dots i{width:10px;height:10px;border-radius:5px;background:#3a4556;display:block}#dots i.on{background:#e8edf3}
+#clockbox{padding:8px 4px 8px 16px}
+#dim{position:absolute;inset:0;background:#000;opacity:0;pointer-events:none;transition:opacity .6s;z-index:9}#dim.on{opacity:.93;pointer-events:auto}
+.row{display:flex;gap:18px;align-items:center}
+.pill{font-size:16px;padding:3px 10px;border-radius:999px;background:#202733;color:#c7d0da}
+#clockbox{margin-right:336px}
+#date,#sub,#upd{white-space:nowrap}
+#homebtn{position:absolute;right:264px;top:8px;width:84px;height:96px;display:flex;align-items:center;justify-content:center;z-index:5}#homebtn span{width:68px;height:60px;border-radius:18px;background:#2b323e;display:flex;align-items:center;justify-content:center}
+#dicebtn{position:absolute;right:180px;top:8px;width:84px;height:96px;display:flex;align-items:center;justify-content:center;z-index:5}#dicebtn span{width:68px;height:60px;border-radius:18px;background:#2b323e;display:flex;align-items:center;justify-content:center}
+#menumsg{margin-top:auto;min-height:0;overflow-y:auto;border-top:1px solid #2b3442;padding-top:12px}.mh{font-size:13px;font-weight:700;letter-spacing:.12em;color:#9aa7b5;margin-bottom:8px}.mm{font-size:15px;line-height:1.4;color:#c7d0da;margin-bottom:10px;overflow-wrap:anywhere}
+#searchbtn{position:absolute;right:96px;top:8px;width:84px;height:96px;display:flex;align-items:center;justify-content:center;z-index:5}#searchbtn span{width:68px;height:60px;border-radius:18px;background:#2b323e;display:flex;align-items:center;justify-content:center}
+#burger{position:absolute;right:8px;top:8px;width:96px;height:96px;display:flex;align-items:center;justify-content:center;z-index:5}
+#burger span{width:68px;height:60px;border-radius:18px;background:#2b323e;display:flex;align-items:center;justify-content:center}
+#shade{display:none;position:absolute;inset:0;background:rgba(0,0,0,.5);z-index:8}#shade.on{display:block}
+#menu{position:absolute;right:0;top:0;bottom:0;width:320px;background:#171c24;border-left:1px solid #2b3442;display:flex;flex-direction:column;gap:12px;padding:20px 18px}
+.mi{flex:none;height:76px;border-radius:18px;background:#222a36;display:flex;align-items:center;gap:18px;padding:0 22px;font-size:24px;font-weight:700}
+.mi svg{flex:none;width:34px;height:34px}.mi:active{background:#323d4e}.mi.cur{background:#2f4a63}
+#menuhead{display:flex;justify-content:flex-end;gap:18px;flex:none}#menupower{width:72px;height:72px;border-radius:36px;background:#2b323e;display:flex;align-items:center;justify-content:center;color:#ff5d5d}#menuclose{width:72px;height:72px;border-radius:36px;background:#2b323e;display:flex;align-items:center;justify-content:center;font-size:32px}
+.chip{flex:none;height:64px;padding:0 24px;border-radius:32px;background:#222a36;display:flex;align-items:center;font-size:21px;font-weight:700}.chip.on{background:#2f4a63}
+.row{display:flex;align-items:center;gap:16px;min-height:0;background:#171c24;border-radius:14px;padding:8px 16px}
+#amb{display:none;position:absolute;inset:0;z-index:8;background:#000;overflow:hidden}#amb.on{display:block}
+
+.app{border-radius:28px;background:#1b212b;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;font-size:24px;font-weight:700;min-height:0}.app:active{background:#2f4a63}
+.key{height:84px;border-radius:14px;background:#2b323e;display:flex;align-items:center;justify-content:center;font-size:32px;font-weight:700;flex:1}.key:active{background:#2f4a63}
+.step{width:84px;height:66px;border-radius:14px;background:#2b323e;display:flex;align-items:center;justify-content:center;font-size:38px;font-weight:700}
+</style>
+</head>
+<body>
+<div id="root">
+  <div style="height:56px;display:flex;align-items:center;justify-content:space-between;flex:none">
+    <div style="display:flex;align-items:center;gap:14px;height:56px;padding-right:16px">
+      <div id="dot" style="width:14px;height:14px;border-radius:7px;background:#4cc38a"></div>
+      <div style="font-size:24px;font-weight:700;letter-spacing:.02em;padding:10px 16px;border-radius:14px;background:#2b323e">DXP4800+</div>
+      <div id="sub" class="muted" style="font-size:18px;margin-left:12px"></div>
+      <div id="upd" style="display:none;margin-left:6px;height:42px;padding:0 18px;border-radius:21px;background:#f5c542;color:#171c24;font-size:18px;font-weight:800;align-items:center;white-space:nowrap"></div>
+    </div>
+    <div id="clockbox" style="display:flex;align-items:baseline;gap:18px">
+      <div id="date" class="muted" style="font-size:20px"></div>
+      <div id="clock" style="font-size:48px;font-weight:800;line-height:1"></div>
+    </div>
+  </div>
+
+  <div class="page on" id="p0">
+    <div id="alert"></div>
+    <div class="top" style="display:flex;gap:20px;height:330px;flex:none">
+      <div id="mCard" class="card" style="flex:1;display:flex;gap:24px;overflow:hidden">
+        <img id="mPoster" class="poster" alt="">
+        <div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:12px">
+          <div class="label" style="color:#f5c542">RADARR · LETZTER IMPORT</div>
+          <div id="mTitle" style="font-size:34px;font-weight:800;line-height:1.15;max-height:118px;overflow:hidden">–</div>
+          <div id="mYear" class="soft" style="font-size:22px"></div>
+          <div style="margin-top:auto;display:flex;flex-direction:column;gap:6px">
+            <div id="mQuality" class="soft" style="font-size:20px"></div>
+            <div id="mAgo" class="muted" style="font-size:20px"></div>
+          </div>
+        </div>
+      </div>
+      <div id="sCard" class="card" style="flex:1;display:flex;gap:24px;overflow:hidden">
+        <img id="sPoster" class="poster" alt="">
+        <div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:12px">
+          <div class="label" style="color:#35c5f4">SONARR · LETZTER IMPORT</div>
+          <div id="sTitle" style="font-size:30px;font-weight:800;line-height:1.15;max-height:70px;overflow:hidden">–</div>
+          <div id="sCode" style="font-size:56px;font-weight:800;line-height:1;color:#35c5f4"></div>
+          <div id="sEp" class="soft" style="font-size:22px;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"></div>
+          <div style="margin-top:auto;display:flex;flex-direction:column;gap:6px">
+            <div id="sQuality" class="soft" style="font-size:20px"></div>
+            <div id="sAgo" class="muted" style="font-size:20px"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div style="display:flex;gap:20px;flex:1;min-height:0">
+      <div id="wCard" class="card" style="flex:1.1;display:flex;flex-direction:column;gap:14px">
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;height:20px"><div class="label" id="wLabel">WETTER</div><div id="wIcon" style="margin-top:-12px;margin-right:-6px"></div></div>
+        <div style="display:flex;align-items:center;gap:20px">
+          <div id="wTemp" style="font-size:84px;font-weight:800;line-height:1">–</div>
+          <div style="display:flex;flex-direction:column;gap:4px">
+            <div id="wText" style="font-size:24px;font-weight:600"></div>
+            <div id="wDetail" class="muted" style="font-size:18px"></div>
+          </div>
+        </div>
+        <div id="wDays" style="margin-top:auto;display:flex;gap:12px"></div>
+      </div>
+      <div id="stCard" class="card" style="flex:1;display:flex;flex-direction:column;gap:12px">
+        <div class="label">SPEICHER</div>
+        <div style="display:flex;align-items:baseline;gap:12px">
+          <div id="stFree" style="font-size:64px;font-weight:800;line-height:1">–</div>
+          <div class="soft" style="font-size:24px">frei</div>
+        </div>
+        <div style="height:18px;border-radius:9px;background:#2b3442;overflow:hidden"><div id="stBar" style="height:18px;width:0;background:#4cc38a;border-radius:9px;transition:width .6s"></div></div>
+        <div id="stUsed" class="soft" style="font-size:20px"></div>
+        <div id="stQ" class="muted" style="margin-top:auto;font-size:18px"></div>
+      </div>
+      <div class="card" id="sys" style="flex:1;display:flex;flex-direction:column;gap:12px">
+        <div class="label">SYSTEM</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="page" id="p1">
+    <div id="recent" style="flex:1;min-height:0;display:flex"></div>
+  </div>
+
+  <div class="page" id="p2">
+    <div id="stage" style="flex:1;min-height:0;display:flex;gap:20px"></div>
+  </div>
+
+  <div class="page" id="p4"><div id="soon" style="flex:1;min-height:0;display:flex;gap:20px"></div></div>
+  <div class="page" id="p5"><div id="pick" style="flex:1;min-height:0;display:flex;flex-direction:column;gap:18px"></div></div>
+  <div class="page" id="p3"><div id="docker" style="flex:1;min-height:0;display:flex;flex-direction:column;gap:14px"></div></div>
+
+  <div id="strip" style="display:none;flex:none;flex-direction:column">
+    <div style="height:88px;flex:none;display:flex;gap:20px">
+      <div class="card" style="flex:1;display:flex;align-items:center;gap:16px;padding:0 28px">
+        <div id="mDot" style="flex:none;width:14px;height:14px;border-radius:7px;background:#4cc38a"></div>
+        <div id="mCount" style="flex:none;font-size:24px;font-weight:600"></div>
+        <div id="mText" class="muted" style="font-size:20px;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"></div>
+      </div>
+      <div class="card" style="width:500px;display:flex;flex-direction:column;justify-content:center;gap:12px;padding:0 28px">
+        <div style="display:flex;justify-content:space-between;font-size:22px"><div id="dlText"></div><div id="dlPct" style="font-weight:700"></div></div>
+        <div class="bar"><div id="dlBar" style="width:0;background:#35c5f4"></div></div>
+      </div>
+    </div>
+  </div>
+
+  <div id="dots"><i class="on"></i><i></i><i></i><i></i><i></i><i></i></div>
+  <div class="nav" id="next"><span>›</span></div>
+  <div id="detail"></div>
+  <div id="homebtn"><span><svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11.5 12 4l9 7.5M5.5 10v10h5v-6h3v6h5V10"/></svg></span></div>
+  <div id="dicebtn"><span><svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"><rect x="2.5" y="9" width="11.5" height="11.5" rx="3" transform="rotate(-10 8.25 14.75)"/><path d="M11.5 7.2l1-2.600a2.6 2.6 0 0 1 3.400-1.500l4.600 1.900a2.6 2.6 0 0 1 1.400 3.400l-1.900 4.600a2.6 2.6 0 0 1-2.800 1.600"/><path d="M6 13h.01M10.500 16.500h.01M15.500 7h.01M18.500 8.300h.01" stroke-width="2.4"/></svg></span></div>
+  <div id="searchbtn"><span><svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM15.5 15.5 21 21"/></svg></span></div>
+  <div id="burger"><span><svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></span></div>
+  <div id="shade"><div id="menu"><div id="menuhead"><div id="menupower"><svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v9M7 6.5a8 8 0 1 0 10 0"/></svg></div><div id="menuclose">✕</div></div></div></div>
+  <div id="amb"></div>
+  <div id="stale">Daten veraltet</div>
+</div>
+<div id="dim"></div>
+<script>
+const $ = id => document.getElementById(id);
+const G = '#4cc38a', Y = '#f5c542', R = '#ff5d5d', B = '#35c5f4';
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function fit(){ const tall = innerHeight/innerWidth > 0.7, H = tall ? 960 : 800, s = Math.min(innerWidth/1280, innerHeight/H); const r = $('root');
+  r.classList.toggle('tall', tall); r.style.transform = 'scale('+s+')'; r.style.left = (innerWidth-1280*s)/2+'px'; r.style.top = (innerHeight-H*s)/2+'px'; }
+addEventListener('resize', fit); fit();
+function tick(){ const n = new Date();
+  $('clock').textContent = n.toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'});
+  $('date').textContent = n.toLocaleDateString('de-DE',{weekday:'short',day:'numeric',month:'short'}); }
+setInterval(tick, 1000); tick();
+/* Pages: swipe or tap the dots; back to page 1 after 90 s without input */
+let page = 0, idle = Date.now();
+function show(n){ const pages = document.querySelectorAll('.page'); page = (n+pages.length) % pages.length;
+  pages.forEach((p,i)=>p.classList.toggle('on', i===page)); document.querySelectorAll('#dots i').forEach((d,i)=>d.classList.toggle('on', i===page)); $('strip').style.display = page===1||page===2 ? 'flex' : 'none'; if (page===3) loadSoon(); if (page===4 && !$('pick').innerHTML) roll(); if (page===5) loadDocker(); }
+addEventListener('dragstart', e => e.preventDefault());
+$('next').addEventListener('pointerdown', e => { e.preventDefault(); idle = Date.now(); show(page+1); });
+addEventListener('pointerdown', () => { idle = Date.now(); });
+$('dots').addEventListener('click', () => { show(page+1); idle = Date.now(); });
+/* Dimming: tap the clock; any tap wakes the screen again */
+$('clockbox').addEventListener('click', e => { e.stopPropagation(); $('dim').classList.add('on'); });
+$('dim').addEventListener('click', () => $('dim').classList.remove('on'));
+setInterval(() => { if (page !== 0 && Date.now()-idle > 90000) show(0); }, 5000);
+function ago(iso){ if(!iso) return ''; const m = Math.max(0, Math.round((Date.now()-new Date(iso))/60000));
+  if (m < 1) return 'gerade eben'; if (m < 60) return 'vor '+m+' Min';
+  const h = Math.floor(m/60); if (h < 24) return 'vor '+h+' Std '+(m%60)+' Min';
+  const d = Math.floor(h/24); return 'vor '+d+(d===1?' Tag':' Tagen'); }
+const pad = n => String(n).padStart(2,'0');
+const codec = c => /265|hevc/i.test(c||'') ? ' · HEVC' : (c ? ' · '+c.toUpperCase().replace('X264','H.264').replace('AVC','H.264') : '');
+const lvl = (v,y,r) => v>=r ? R : v>=y ? Y : G;
+function stat(label, value, pct, color){ return '<div style="display:flex;flex-direction:column;gap:6px"><div style="display:flex;justify-content:space-between;font-size:20px"><div class="muted">'+label+'</div><div style="font-weight:700">'+value+'</div></div><div class="bar"><div style="width:'+Math.max(0,Math.min(100,pct))+'%;background:'+color+'"></div></div></div>'; }
+let stageKey = '';
+function dauer(s){ const m = Math.round(s/60); return m >= 60 ? Math.floor(m/60)+' Std '+(m%60)+' Min' : m+' Min'; }
+function renderStage(p, recent){
+  const el = $('stage'), ss = (p && p.sessions) || [];
+  let html = '';
+  if (ss.length) {
+    const many = ss.length > 1;
+    html = ss.map(s => {
+      const how = /transcode/i.test(s.decision) ? 'Umwandlung' : 'Direkte Wiedergabe';
+      const res = s.res ? (/^\d+$/.test(s.res) ? s.res+'p' : s.res) : '';
+      const end = new Date(Date.now()+s.left*1000).toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'});
+      const times = '<div style="display:flex;justify-content:space-between;gap:10px;font-size:'+(many?18:24)+'px;margin-bottom:14px"><div>'+(s.state==='paused'?'Pause · ':'')+'noch '+dauer(s.left)+'</div><div class="muted">'+(s.state==='paused'?'':'endet um '+end)+'</div></div>'
+        + '<div class="bar" style="height:16px;border-radius:8px"><div style="height:16px;border-radius:8px;width:'+s.progress+'%;background:#e5a00d"></div></div>';
+      const img = '<img alt="" src="/plexposter?img='+encodeURIComponent(s.thumb)+'" style="display:block;border-radius:16px;object-fit:cover;background:#202733;'+(many?'flex:1;min-height:0;width:100%':'flex:none;height:100%;aspect-ratio:2/3')+'">';
+      const text = '<div style="font-size:'+(many?18:20)+'px;font-weight:700;letter-spacing:.12em;color:#e5a00d;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">PLEX · '+esc((s.player||'').toUpperCase())+'</div>'
+        + '<div style="font-size:'+(many?30:58)+'px;font-weight:800;line-height:1.08;max-height:'+(many?66:190)+'px;overflow:hidden">'+esc(s.title)+'</div>'
+        + '<div class="soft" style="font-size:'+(many?20:30)+'px">'+esc(s.sub)+'</div>'
+        + '<div class="muted" style="font-size:'+(many?18:24)+'px">'+esc(s.user)+' · '+how+(res?' · '+res:'')+'</div>';
+      return many
+        ? '<div class="card" style="flex:1;display:flex;flex-direction:column;gap:12px;overflow:hidden">'+img+text+'<div>'+times+'</div></div>'
+        : '<div class="card" style="flex:1;display:flex;gap:40px;padding:32px;overflow:hidden">'+img+'<div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:18px">'+text+'<div style="margin-top:auto">'+times+'</div></div></div>';
+    }).join('');
+  } else {
+    html = '<div class="card" style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px"><div class="label" style="color:#e5a00d">PLEX</div><div style="font-size:48px;font-weight:800">'+(p?'Gerade schaut niemand':'Plex nicht erreichbar')+'</div></div>';
+  }
+  if (html !== stageKey) { stageKey = html; el.innerHTML = html; }
+}
+let recentKey = '';
+function renderRecent(recent){
+    const items = recent || [];
+    const html = '<div style="flex:1;display:flex;flex-direction:column;gap:16px;min-height:0"><div class="label">ZULETZT HINZUGEFÜGT</div><div style="flex:1;min-height:0;display:grid;grid-template-columns:repeat(4,1fr);grid-template-rows:1fr 1fr;gap:20px">'
+      + items.map(x => '<div data-app="'+x.app+'" data-id="'+x.id+'" style="position:relative;border-radius:16px;overflow:hidden;background:#202733;min-height:0"><img alt="" src="/poster/'+x.app+'/'+x.id+'" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover">'
+        + '<div style="position:absolute;left:0;right:0;bottom:0;padding:34px 14px 12px;background:linear-gradient(transparent,rgba(10,13,18,.94) 55%)"><div style="font-size:19px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+esc(x.title)+'</div><div class="soft" style="font-size:17px">'+esc(x.sub)+'</div></div></div>').join('')
+      + '</div></div>';
+  if (html !== recentKey) { recentKey = html; $('recent').innerHTML = html; }
+}
+function renderStrip(h, d){
+  h = h || [];
+  const bad = h.some(m => m.type === 'error');
+  $('mDot').style.background = !h.length ? G : bad ? R : Y;
+  $('mCount').textContent = !h.length ? 'Alles in Ordnung' : h.length + (h.length===1 ? ' Meldung' : ' Meldungen');
+  $('mText').textContent = h.length ? h[0].app+': '+h[0].message : '';
+  if (!d) { $('dlText').textContent = 'SABnzbd nicht erreichbar'; $('dlPct').textContent = ''; $('dlBar').style.width = 0; return; }
+  const i = d.items[0];
+  $('dlText').textContent = d.count ? d.count+(d.count===1?' Download':' Downloads')+' · '+d.speed+'B/s' : 'Keine aktiven Downloads';
+  $('dlPct').textContent = i ? i.pct+' %' : ''; $('dlBar').style.width = (i ? i.pct : 0)+'%';
+}
+/* Detail views: tapping a card opens them, the X or 2 minutes of inactivity close them */
+let cur = null, openKind = null;
+const num = (v, d=1) => Number(v).toFixed(d).replace('.', ',');
+const lab = (t, c) => '<div style="font-size:18px;font-weight:700;letter-spacing:.12em;color:'+(c||'#9aa7b5')+'">'+t+'</div>';
+const chips = a => '<div style="display:flex;gap:12px;flex-wrap:wrap">'+a.filter(Boolean).map(x => '<div class="chip">'+esc(x)+'</div>').join('')+'</div>';
+const clamp = (n, t) => '<div style="font-size:24px;line-height:1.5;color:#c7d0da;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:'+n+';overflow:hidden">'+esc(t||'Keine Beschreibung vorhanden.')+'</div>';
+const bgimg = (app, id) => '<img alt="" src="/fanart/'+app+'/'+id+'" onerror="this.remove()" style="position:absolute;left:0;top:0;width:1280px;height:520px;object-fit:cover;opacity:.45"><div style="position:absolute;left:0;top:0;width:1280px;height:520px;background:linear-gradient(rgba(14,17,22,.2),#0e1116)"></div>';
+function langs(a){ const m = {eng:'Englisch',ger:'Deutsch',deu:'Deutsch',fre:'Französisch',fra:'Französisch',spa:'Spanisch',ita:'Italienisch',jpn:'Japanisch'};
+  const u = [...new Set(String(a||'').split('/').map(x => m[x.trim()]||x.trim()).filter(Boolean))]; return u.length ? u.slice(0,2).join(', ')+(u.length>2?' +'+(u.length-2):'') : '–'; }
+const size = b => b >= 1e12 ? num(b/1e12)+' TB' : b >= 1e9 ? num(b/1e9, b>=1e11?0:1)+' GB' : Math.round((b||0)/1e6)+' MB';
+function initials(n){ return String(n).split(/\s+/).map(w => w[0]||'').slice(0,2).join('').toUpperCase(); }
+function castRow(list, top, d){
+  if (!list || !list.length) return '';
+  const line = (t, css) => '<div style="'+css+';max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+esc(t)+'</div>';
+  return '<div style="position:absolute;left:48px;top:'+top+'px;font-size:18px;letter-spacing:3px;color:#8b97a8;pointer-events:none">HAUPTDARSTELLER</div>'
+    + '<div style="position:absolute;left:48px;right:48px;top:'+(top+44)+'px;display:grid;grid-template-columns:repeat(5,1fr);gap:16px;pointer-events:none">'
+    + list.map(a => '<div style="display:flex;flex-direction:column;align-items:center;text-align:center;gap:10px;min-width:0">'
+      + '<div style="position:relative;width:'+d+'px;height:'+d+'px;border-radius:50%;overflow:hidden;box-sizing:border-box;background:#2b3442;border:4px solid #3a4658;display:flex;align-items:center;justify-content:center;font-size:44px;font-weight:800;color:#9aa7b5;flex:none">'+esc(initials(a.name))
+      + (a.img ? '<img alt="" src="'+esc(a.img)+'" onerror="this.remove()" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center top">' : '') + '</div>'
+      + line(a.name, 'font-size:23px;font-weight:700') + line(a.role || '', 'font-size:18px;color:#8b97a8') + '</div>').join('') + '</div>';
+}
+const chipRow = l => '<div style="display:flex;gap:12px;font-size:22px;white-space:nowrap;overflow:hidden">' + l.filter(Boolean).map(t => '<span style="background:#1b212b;border-radius:10px;padding:8px 16px">'+esc(t)+'</span>').join('') + '</div>';
+const statRow = l => '<div style="display:flex;gap:48px;margin-top:8px;font-size:30px;font-weight:800;white-space:nowrap">' + l.map(k => '<div><div style="font-size:16px;letter-spacing:2px;color:#8b97a8">'+k[0]+'</div>'+esc(k[1])+'</div>').join('') + '</div>';
+const qres = r => { const w = +String(r||'').split('x')[0]; return !w ? '–' : w >= 1800 ? '1080p' : w >= 1200 ? '720p' : 'SD'; };
+const fmt = c => !c ? '–' : /265|hevc/i.test(c) ? 'x265' : /264|avc/i.test(c) ? 'x264' : String(c);
+function vMovie(m, id){
+  const min = m.runtime||0, r = m.imdb || m.tmdb;
+  return bgimg('radarr', id)
+  + '<img alt="" src="/poster/radarr/'+id+'" style="position:absolute;left:48px;top:48px;width:340px;height:510px;border-radius:20px;object-fit:cover;background:#202733">'
+  + '<div style="position:absolute;left:432px;top:56px;right:48px;display:flex;flex-direction:column;gap:20px">'
+  + lab('FILM', B)
+  + '<div style="font-size:'+(String(m.title).length > 30 ? 46 : 60)+'px;font-weight:800;line-height:1.05;margin-right:96px;max-height:128px;overflow:hidden">'+esc(m.title)+'</div>'
+  + chipRow([m.year, min ? min+' Min' : '', r ? '★ '+num(r) : '', m.genres.slice(0,2).join(' · ')])
+  + clamp(4, m.overview)
+  + statRow([['QUALITÄT', qres(m.resolution)], ['FORMAT', fmt(m.codec)], ['GRÖSSE', m.size ? size(m.size) : '–']]) + '</div>'
+  + castRow(m.cast, 620, 180);
+}
+/* Episode list of a season */
+let sea = null, seaBack = '', seaTop = 0, seaSel = -1;
+const SEAP = 7, SEASTEP = 5;   // visible episodes, step per arrow tap
+const gb = b => b ? (b >= 1e9 ? (b/1e9).toFixed(1).replace('.', ',') + ' GB' : Math.round(b/1e6) + ' MB') : '';
+const dday = d => d ? new Date(d).toLocaleDateString('de-DE', {day:'2-digit', month:'2-digit', year:'numeric'}) : '';
+function drawSeason(){
+  const e = sea.episodes, last = Math.max(0, e.length-SEAP);
+  seaTop = Math.max(0, Math.min(seaTop, last));
+  const rows = e.slice(seaTop, seaTop+SEAP).map((x, i) => {
+    const idx = seaTop+i;
+    const st = x.have ? [x.quality, x.codec, gb(x.size)].filter(Boolean).join(' · ') : x.aired ? 'fehlt' : 'noch nicht erschienen';
+    const c = x.have ? G : x.aired ? Y : '#8b97a8';
+    return '<div class="tile" data-ep="'+idx+'" style="height:88px;flex:none;display:flex;align-items:center;gap:22px;padding:0 24px">'
+      + '<div style="width:70px;font-size:38px;font-weight:800;color:'+c+'">'+x.n+'</div>'
+      + '<div style="flex:1;min-width:0"><div style="font-size:30px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+esc(x.title || 'Ohne Titel')+'</div>'
+      + '<div style="font-size:21px;color:#9aa7b5">'+[dday(x.air), x.runtime ? x.runtime+' Min' : ''].filter(Boolean).join(' · ')+'</div></div>'
+      + '<div style="font-size:23px;color:'+c+';white-space:nowrap">'+esc(st)+'</div></div>'; }).join('');
+  const x = seaSel >= 0 ? e[seaSel] : null;
+  const info = !x ? '' : '<div id="epbox" style="position:absolute;left:0;top:0;right:0;bottom:0;background:rgba(8,10,14,.96);z-index:4;padding:90px 80px;display:flex;flex-direction:column;gap:28px">'
+    + '<div style="font-size:26px;color:#9aa7b5">'+esc(sea.title)+' · S'+pad(sea.season)+'E'+pad(x.n)+'</div>'
+    + '<div style="font-size:52px;font-weight:800;line-height:1.1">'+esc(x.title || 'Ohne Titel')+'</div>'
+    + '<div style="font-size:28px;line-height:1.45;max-height:410px;overflow:hidden">'+esc(x.overview || 'Keine Beschreibung vorhanden.')+'</div>'
+    + '<div style="font-size:24px;color:#9aa7b5">'+esc([dday(x.air), x.runtime ? x.runtime+' Min' : '', x.have ? x.quality : (x.aired ? 'Fehlt' : 'Noch nicht erschienen'), x.codec, x.res, x.audio, gb(x.size)].filter(Boolean).join(' · '))+'</div>'
+    + '<div style="font-size:22px;color:#66727f">Zum Schließen tippen</div></div>';
+  const have = e.filter(y => y.have).length;
+  const arrow = (id, t, top, on) => '<div id="'+id+'" class="key" style="position:absolute;right:32px;top:'+top+'px;width:120px;height:330px;flex:none;font-size:52px;opacity:'+(on?1:.25)+'">'+t+'</div>';
+  const more = e.length > SEAP;
+  $('detail').innerHTML = '<div style="position:absolute;left:48px;right:150px;top:36px"><div style="font-size:42px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+esc(sea.title)+'</div>'
+    + '<div style="font-size:26px;color:#9aa7b5">Staffel '+sea.season+' · '+have+' von '+e.length+' vorhanden'+(more ? ' · Folge '+e[seaTop].n+'–'+e[seaTop+SEAP-1].n : '')+'</div></div>'
+    + '<div style="position:absolute;left:48px;right:'+(more?176:48)+'px;top:140px;display:flex;flex-direction:column;gap:10px">'+rows+'</div>'
+    + (more ? arrow('seaup', '▲', 140, seaTop > 0) + arrow('seadown', '▼', 480, seaTop < last) : '')
+    + '<div id="seaback" class="key" style="position:absolute;left:48px;bottom:32px;width:230px;height:84px;flex:none;font-size:28px">‹ Zurück</div>'
+    + CLOSE + info;
+}
+async function openSeason(sid, n){
+  const el = $('detail'); seaBack = el.innerHTML; idle = Date.now();
+  el.innerHTML = CLOSE + '<div class="muted" style="font-size:32px;padding-top:440px;text-align:center">Lädt …</div>';
+  try { const r = await fetch('/api/season/'+sid+'/'+n, {cache:'no-store'}); if (!r.ok) throw 0; sea = await r.json(); seaTop = 0; seaSel = -1;
+    if (openKind === 'series') drawSeason(); }
+  catch (e) { if (openKind === 'series') el.innerHTML = seaBack; }
+}
+$('detail').addEventListener('click', e => {
+  if (openKind !== 'series') return; const q = s => e.target.closest(s); idle = Date.now();
+  const t = q('[data-season]'); if (t) { openSeason(t.dataset.sid, t.dataset.season); return; }
+  if (q('#close')) return;
+  if (q('#epbox')) { seaSel = -1; drawSeason(); return; }
+  if (q('#seaback')) { $('detail').innerHTML = seaBack; return; }
+  if (q('#seaup') || q('#seadown')) { seaTop += q('#seadown') ? SEASTEP : -SEASTEP; drawSeason(); return; }
+  const r = q('[data-ep]'); if (r) { seaSel = +r.dataset.ep; drawSeason(); }
+});
+if (location.hash.startsWith('#season-')) setTimeout(async () => { const [, sid, n, ep] = location.hash.split('-'); openKind = 'series'; $('detail').classList.add('on'); await openSeason(sid, n); if (ep !== undefined) { seaSel = +ep; drawSeason(); } }, 1500);
+function vSeries(s, id){
+  const y = d => d ? new Date(d).getFullYear() : '', n = s.seasons.length;
+  const cols = n <= 6 ? 6 : n <= 16 ? 8 : 12, rows = Math.ceil(n/cols), h = rows <= 1 ? 120 : rows === 2 ? 72 : rows === 3 ? 48 : 36;
+  const have = s.seasons.reduce((a,x)=>a+x.have,0), all = s.seasons.reduce((a,x)=>a+x.all,0);
+  const tiles = s.seasons.slice(0,48).map(x => { const p = x.all ? Math.round(x.have/x.all*100) : 0, c = p >= 100 ? G : p > 0 ? Y : '#3a4556';
+    const bar = '<div style="height:8px;border-radius:4px;background:#2b3442"><div style="height:8px;border-radius:4px;width:'+p+'%;background:'+c+'"></div></div>';
+    return '<div class="tile" data-season="'+x.n+'" data-sid="'+id+'" style="height:'+h+'px;padding:'+(h>100?22:h<60?4:10)+'px '+(h>100?22:14)+'px;display:flex;flex-direction:column;justify-content:space-between;overflow:hidden">'
+      + (h > 100 ? '<div style="font-size:22px;color:#9aa7b5">Staffel '+x.n+'</div><div style="font-size:40px;font-weight:800">'+x.have+'<span style="font-size:22px;color:#9aa7b5">/'+x.all+'</span></div>'
+                 : '<div style="display:flex;justify-content:space-between;align-items:baseline;gap:6px;white-space:nowrap;font-size:'+(h>70?22:18)+'px"><span style="color:#9aa7b5">S'+x.n+'</span><b>'+x.have+'/'+x.all+'</b></div>') + bar + '</div>'; }).join('');
+  return bgimg('sonarr', id)
+  + '<img alt="" src="/poster/sonarr/'+id+'" style="position:absolute;left:48px;top:48px;width:300px;height:450px;border-radius:20px;object-fit:cover;background:#202733">'
+  + '<div style="position:absolute;left:392px;top:56px;right:48px;display:flex;flex-direction:column;gap:16px">'
+  + lab('SERIE'+(cur.show && cur.show.id===id ? ' · ZULETZT: S'+pad(cur.show.season)+'E'+pad(cur.show.episode) : ''), B)
+  + '<div style="font-size:'+(String(s.title).length > 30 ? 42 : 60)+'px;font-weight:800;line-height:1.08;margin-right:96px;max-height:96px;overflow:hidden">'+esc(s.title)+'</div>'
+  + chipRow([y(s.first) ? (s.status==='ended' ? y(s.first)+(y(s.last) && y(s.last)!==y(s.first) ? ' – '+y(s.last) : '') : 'seit '+y(s.first)) : '', s.network, s.status==='ended' ? 'Beendet' : 'Läuft noch', s.rating ? '★ '+num(s.rating) : ''])
+  + clamp(3, s.overview)
+  + statRow([['STAFFELN', n], ['FOLGEN', s.files], ['VORHANDEN', have>=all ? 'alle' : (all-have)+' fehlen'], ['GRÖSSE', size(s.size)]]) + '</div>'
+  + castRow(s.cast, 516, 130)
+  + '<div style="position:absolute;left:48px;right:48px;bottom:30px;display:grid;grid-template-columns:repeat('+cols+',1fr);gap:'+(rows>2?8:14)+'px">'+tiles+'</div>';
+}
+function vWeather(w){
+  if (!w || !w.hours) return '<div class="muted" style="font-size:32px;padding:200px;text-align:center">Wetter gerade nicht verfügbar</div>';
+  const H = w.hours, lo = Math.min(...H.map(h=>h.temp)), hi = Math.max(...H.map(h=>h.temp)), X = i => 24+i*48, Yt = t => 140-(t-lo)/Math.max(1,hi-lo)*105;
+  const rmax = Math.max(...H.map(h=>h.rain));
+  let svg = '<svg width="1152" height="260" viewBox="0 0 1152 260" style="display:block;margin-top:12px"><polyline fill="none" stroke="#f5c542" stroke-width="4" stroke-linejoin="round" points="'+H.map((h,i)=>X(i)+','+Yt(h.temp)).join(' ')+'"/>';
+  H.forEach((h,i) => { const bh = h.rain*.55; svg += '<rect x="'+(X(i)-14)+'" y="'+(232-bh)+'" width="28" height="'+bh+'" rx="4" fill="#35c5f4" opacity=".75"/>';
+    if (i%3===0) svg += '<text x="'+X(i)+'" y="'+(Yt(h.temp)-14)+'" fill="#e8edf3" font-size="22" font-weight="700" text-anchor="middle">'+h.temp+'°</text><text x="'+X(i)+'" y="256" fill="#9aa7b5" font-size="18" text-anchor="middle">'+h.t.slice(0,2)+' Uhr</text>'; });
+  svg += '</svg>';
+  return '<div style="position:absolute;left:32px;top:28px">'+lab('WETTER · '+esc(w.place.toUpperCase()))+'</div>'
+  + '<div style="position:absolute;left:32px;top:68px;display:flex;align-items:center;gap:32px">'+wicon(w.code,150)+'<div style="font-size:150px;font-weight:800;line-height:1">'+w.temp+'°</div><div><div style="font-size:40px;font-weight:700">'+esc(w.text)+'</div><div style="font-size:24px;color:#9aa7b5;margin-top:8px">Gefühlt '+w.feels+'° · Heute '+w.today.max+'° / '+w.today.min+'°</div></div></div>'
+  + '<div style="position:absolute;right:32px;top:122px;display:grid;grid-template-columns:repeat(3,166px);gap:14px">'
+  + [['WIND', w.wind+' km/h'], ['FEUCHTE', w.humidity+' %'], ['LUFTDRUCK', w.pressure+' hPa'], ['AUFGANG', w.sunrise], ['UNTERGANG', w.sunset], ['UV-INDEX', w.uv]]
+    .map(k => '<div class="tile" style="border-radius:16px;padding:14px 18px;display:flex;flex-direction:column;gap:6px">'+lab(k[0])+'<div style="font-size:28px;font-weight:700">'+k[1]+'</div></div>').join('') + '</div>'
+  + '<div class="tile" style="position:absolute;left:32px;right:32px;top:338px;height:326px;padding:22px 32px">'+lab('NÄCHSTE 24 STUNDEN · TEMPERATUR UND REGENRISIKO'+(rmax ? ' (BIS '+rmax+' %)' : ''))+svg+'</div>'
+  + '<div style="position:absolute;left:32px;right:32px;top:682px;bottom:24px;display:grid;grid-template-columns:repeat(7,1fr);gap:12px">'
+  + w.week.map((d,i) => '<div class="tile" style="border-radius:18px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px"><div style="font-size:24px;color:#9aa7b5">'+(i===0?'Heute':new Date(d.date+'T12:00').toLocaleDateString('de-DE',{weekday:'short'}))+'</div>'+wicon(d.code,72)+'<div style="font-size:34px;font-weight:800">'+d.max+'°</div><div style="font-size:24px;color:#9aa7b5">'+d.min+'°</div><div style="font-size:20px;color:#7fd0f0">'+d.rain+' %</div></div>').join('') + '</div>';
+}
+function vStorage(s){
+  const tot = s.total||1, rest = Math.max(0, (s.used||0)-s.series-s.movies), pct = v => (v/tot*100).toFixed(1);
+  const cp = s.cacheTotal ? Math.round((1-s.cacheFree/s.cacheTotal)*100) : 0, cc = lvl(cp, 75, 90), hp = s.nMovies ? Math.round(s.nHevc/s.nMovies*100) : 0;
+  const disks = s.disks.map((t,i) => { const c = lvl(t,45,55); return '<div style="height:240px;border-radius:18px;background:#202733;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px"><div style="font-size:22px;color:#9aa7b5">Platte '+(i+1)+'</div><div style="font-size:56px;font-weight:800">'+(t??'–')+'°</div><div style="display:flex;align-items:center;gap:8px;font-size:20px;color:'+c+'"><div style="width:12px;height:12px;border-radius:6px;background:'+c+'"></div>'+(t>=55?'heiß':t>=45?'warm':'normal')+'</div></div>'; }).join('');
+  const legend = [['#35c5f4','Serien',s.series],['#f5c542','Filme',s.movies],['#c58cf5','Bücher, Musik, Sonstiges',rest],['#2b3442','Frei',s.free]]
+    .map(k => '<div style="display:flex;align-items:center;gap:12px"><div style="width:18px;height:18px;border-radius:5px;background:'+k[0]+'"></div><div style="color:#c7d0da">'+k[1]+'</div><div style="font-weight:700">'+size(k[2])+'</div></div>').join('');
+  return '<div style="position:absolute;left:32px;top:28px">'+lab('SPEICHER · WAS BELEGT DEN PLATZ?')+'<div style="display:flex;align-items:baseline;gap:16px;margin-top:14px"><div style="font-size:96px;font-weight:800;line-height:1">'+size(s.free)+'</div><div style="font-size:32px;color:#c7d0da">von '+Math.round(tot/1e12)+' TB frei</div></div></div>'
+  + '<div style="position:absolute;left:32px;right:32px;top:200px;height:56px;display:flex;gap:3px;border-radius:14px;overflow:hidden;background:#2b3442"><div style="width:'+pct(s.series)+'%;background:#35c5f4"></div><div style="width:'+pct(s.movies)+'%;background:#f5c542"></div><div style="width:'+pct(rest)+'%;background:#c58cf5"></div></div>'
+  + '<div style="position:absolute;left:32px;right:32px;top:276px;display:flex;gap:40px;font-size:24px">'+legend+'</div>'
+  + '<div style="position:absolute;left:32px;top:340px;bottom:32px;width:760px;display:flex;flex-direction:column;gap:20px"><div class="tile" style="flex:1;padding:26px 30px;display:flex;flex-direction:column;justify-content:space-between">'+lab('FESTPLATTEN')+'<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:16px">'+disks+'</div></div>'
+  + '<div class="tile" style="height:190px;padding:26px 30px;display:flex;flex-direction:column;justify-content:space-between">'+lab('SCHNELLER CACHE (NVME)')+'<div style="display:flex;justify-content:space-between;align-items:baseline"><div style="font-size:44px;font-weight:800">'+Math.round(s.cacheFree/1024**3)+' GB <span style="font-size:24px;font-weight:400;color:#c7d0da">von '+Math.round(s.cacheTotal/1024**3)+' GB frei</span></div><div style="font-size:22px;color:'+cc+'">'+(cp>=90?'fast voll':cp>=75?'wird eng':'genug Luft')+'</div></div><div style="height:18px;border-radius:9px;background:#2b3442"><div style="width:'+cp+'%;height:18px;border-radius:9px;background:'+cc+'"></div></div></div></div>'
+  + '<div style="position:absolute;right:32px;top:340px;bottom:32px;width:432px;display:flex;flex-direction:column;gap:20px"><div class="tile" style="flex:1;padding:26px;display:flex;flex-direction:column;align-items:center;justify-content:space-between">'+lab('FILME IN HEVC')
+  + '<svg width="220" height="220" viewBox="0 0 220 220"><circle cx="110" cy="110" r="92" fill="none" stroke="#2b3442" stroke-width="24"/><circle cx="110" cy="110" r="92" fill="none" stroke="#4cc38a" stroke-width="24" stroke-linecap="round" stroke-dasharray="'+(hp*5.78)+' 578" transform="rotate(-90 110 110)"/><text x="110" y="126" text-anchor="middle" fill="#e8edf3" font-size="48" font-weight="800">'+hp+' %</text></svg>'
+  + '<div style="font-size:22px;color:#9aa7b5">'+s.nHevc.toLocaleString('de-DE')+' von '+s.nMovies.toLocaleString('de-DE')+' Filmen</div></div>'
+  + '<div class="tile" style="height:150px;display:grid;grid-template-columns:repeat(3,1fr);align-items:center;text-align:center">'
+  + [[s.nMovies,'Filme'],[s.nSeries,'Serien'],[s.nEpisodes,'Folgen']].map(k => '<div><div style="font-size:36px;font-weight:800">'+k[0].toLocaleString('de-DE')+'</div><div style="font-size:20px;color:#9aa7b5">'+k[1]+'</div></div>').join('') + '</div></div>';
+}
+function spark(a, w, h, color){
+  if (!a || a.length < 2) return '<div style="height:'+h+'px"></div>';
+  const p = a.map((v,i) => ((150-a.length+i)*w/149).toFixed(1)+','+(h-2-v*(h-4)/100).toFixed(1));
+  return '<svg width="100%" height="'+h+'" viewBox="0 0 '+w+' '+h+'" preserveAspectRatio="none" style="display:block"><polygon fill="'+color+'" opacity=".18" points="'+p[0].split(',')[0]+','+h+' '+p.join(' ')+' '+w+','+h+'"/><polyline fill="none" stroke="'+color+'" stroke-width="2.5" vector-effect="non-scaling-stroke" points="'+p.join(' ')+'"/></svg>';
+}
+function vCpu(c){
+  const n = c.cores.length;
+  const up = c.uptime >= 86400 ? Math.floor(c.uptime/86400)+' T '+Math.floor(c.uptime%86400/3600)+' Std' : Math.floor(c.uptime/3600)+' Std';
+  const head = [['AUSLASTUNG', c.total+' %', lvl(c.total,65,85)], ['TEMPERATUR', c.temp==null?'–':c.temp+' °C', lvl(c.temp||0,70,85)], ['LAST 1 · 5 · 15 MIN', c.load.map(x=>x.replace('.',',')).join(' · '), '#e8edf3'], ['LÄUFT SEIT', up, '#e8edf3']]
+    .map((k,i) => '<div class="tile" style="padding:18px 22px;display:flex;flex-direction:column;gap:8px">'+lab(k[0])+'<div style="font-size:'+(i===2?28:40)+'px;font-weight:800;color:'+k[2]+';white-space:nowrap;line-height:48px">'+k[1]+'</div></div>').join('');
+  const rows = c.cores.map((k,i) => { const col = lvl(k.use,65,85);
+    return '<div class="tile" style="padding:0 20px;display:flex;align-items:center;gap:16px;min-height:0;overflow:hidden;border-radius:16px">'
+      + '<div style="width:150px;flex:none"><div style="font-size:22px;font-weight:700">Kern '+(i+1)+'</div>'+(n<=8?'<div style="font-size:16px;color:#9aa7b5">'+k.type+'</div>':'')+'</div>'
+      + '<div style="width:104px;flex:none;font-size:34px;font-weight:800;text-align:right;white-space:nowrap">'+k.use+' %</div>'
+      + '<div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:6px">'+(n<=8?spark(k.hist,360,40,col):'')+'<div style="height:8px;border-radius:4px;background:#2b3442"><div style="height:8px;border-radius:4px;width:'+k.use+'%;background:'+col+'"></div></div></div>'
+      + '<div style="width:88px;flex:none;text-align:right;font-size:19px;color:#c7d0da;line-height:1.5">'+(k.mhz?num(k.mhz/1000)+' GHz':'–')+'<br>'+(k.temp==null?'':k.temp+' °C')+'</div></div>'; }).join('');
+  const g = c.gpu || {}, gc = lvl(g.use||0,65,85);
+  const engine = (t,v) => '<div style="display:flex;flex-direction:column;gap:8px"><div style="display:flex;justify-content:space-between;font-size:22px"><span style="color:#c7d0da">'+t+'</span><b>'+v+' %</b></div><div style="height:10px;border-radius:5px;background:#2b3442"><div style="height:10px;border-radius:5px;width:'+v+'%;background:#c58cf5"></div></div></div>';
+  const gpu = '<div class="tile" style="position:absolute;right:32px;top:276px;bottom:32px;width:420px;padding:24px 28px;display:flex;flex-direction:column;justify-content:space-between;overflow:hidden">'
+    + '<div>'+lab('GRAFIKEINHEIT','#c58cf5')+'<div style="font-size:20px;color:#9aa7b5;margin-top:6px">'+esc(g.name||'Intel Grafik')+'</div></div>'
+    + '<div style="font-size:72px;font-weight:800;line-height:1;color:'+gc+'">'+(g.ok?g.use+' %':'–')+'</div>' + spark(g.hist,360,96,'#c58cf5')
+    + engine('Rendern',g.render||0) + engine('Video',g.video||0) + engine('Bildverbesserung',g.enhance||0)
+    + '<div style="display:flex;justify-content:space-between;font-size:22px"><span style="color:#9aa7b5">Takt</span><b>'+(g.mhz||0)+' von '+(g.maxMhz||0)+' MHz</b></div>'
+    + '<div style="display:flex;justify-content:space-between;font-size:22px"><span style="color:#9aa7b5">Plex wandelt um</span><b>'+(g.transcodes?g.transcodes+(g.transcodes===1?' Stream':' Streams'):'nichts')+'</b></div></div>';
+  return '<div style="position:absolute;left:32px;top:28px;right:140px">'+lab('PROZESSOR')+'<div style="font-size:30px;font-weight:700;margin-top:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+esc(c.model)+'</div></div>'
+    + '<div style="position:absolute;left:32px;right:32px;top:126px;display:grid;grid-template-columns:1fr 1fr 1.3fr 1fr;gap:16px">'+head+'</div>'
+    + '<div style="position:absolute;left:32px;top:276px;bottom:32px;width:780px;display:grid;grid-template-columns:1fr;grid-auto-rows:1fr;gap:'+(n>8?4:12)+'px">'+rows+'</div>' + gpu;
+}
+async function cpuLoop(){
+  while (openKind === 'cpu') {
+    try { const r = await fetch('/api/detail/cpu', {cache:'no-store'}); if (!r.ok) throw 0; const d = await r.json();
+      if (openKind === 'cpu') $('detail').innerHTML = vCpu(d) + CLOSE; } catch (e) {}
+    await new Promise(f => setTimeout(f, 2000));
+  }
+}
+const CLOSE = '<div id="close"><span>✕</span></div>';
+function closeDetail(){ openKind = null; $('detail').classList.remove('on'); $('detail').innerHTML = ''; }
+async function openDetail(kind, id){
+  if (!cur) return; openKind = kind; idle = Date.now();
+  const el = $('detail'); el.innerHTML = CLOSE + '<div class="muted" style="font-size:32px;padding-top:440px;text-align:center">Lädt …</div>'; el.classList.add('on');
+  try {
+    let html;
+    if (kind === 'cpu') { cpuLoop(); return; }
+    if (kind === 'weather') html = vWeather(cur.weather);
+    else { const r = await fetch('/api/detail/'+kind+(id?'/'+id:''), {cache:'no-store'}); if (!r.ok) throw 0; const d = await r.json();
+      html = kind === 'movie' ? vMovie(d, id) : kind === 'series' ? vSeries(d, id) : vStorage(d); }
+    if (openKind === kind) el.innerHTML = html + CLOSE;
+  } catch (e) { if (openKind === kind) el.innerHTML = CLOSE + '<div class="muted" style="font-size:32px;padding-top:440px;text-align:center">Gerade nicht erreichbar</div>'; }
+}
+$('detail').addEventListener('click', e => { idle = Date.now(); if (e.target.closest('#close')) closeDetail(); });
+$('mCard').addEventListener('click', () => cur && cur.movie && openDetail('movie', cur.movie.id));
+$('sCard').addEventListener('click', () => cur && cur.show && openDetail('series', cur.show.id));
+$('wCard').addEventListener('click', () => openDetail('weather'));
+$('stCard').addEventListener('click', () => openDetail('storage'));
+$('sys').addEventListener('click', () => openDetail('cpu'));
+$('recent').addEventListener('click', e => { const t = e.target.closest('[data-id]'); if (t) openDetail(t.dataset.app === 'radarr' ? 'movie' : 'series', +t.dataset.id); });
+if (location.hash.startsWith('#tap-')) setTimeout(() => { show(1); document.querySelectorAll('#recent [data-id]')[+location.hash.slice(5)].click(); }, 3000);
+setInterval(() => { if (openKind && Date.now()-idle > 120000) closeDetail(); }, 5000);
+if (location.hash.startsWith('#d-')) { const [, k, id] = location.hash.split('-'); setTimeout(() => openDetail(k, +id || 0), 1500); }
+/* Weather icons in line style; the key is Open-Meteo's weather code */
+function wicon(c, size){
+  const cloud = 'M34 74a18 18 0 0 1 2-36 24 24 0 0 1 46-4 20 20 0 0 1-2 40z';
+  const line = (d, col, w) => '<path d="'+d+'" fill="none" stroke="'+(col||'#e8edf3')+'" stroke-width="'+(w||4)+'" stroke-linecap="round" stroke-linejoin="round"/>';
+  const sun = (x,y,r) => '<g stroke="#f5c542" stroke-width="4" stroke-linecap="round" fill="none"><circle cx="'+x+'" cy="'+y+'" r="'+r+'"/>'
+    + [0,45,90,135,180,225,270,315].map(a => '<line x1="'+x+'" y1="'+(y-r-7)+'" x2="'+x+'" y2="'+(y-r-15)+'" transform="rotate('+a+' '+x+' '+y+')"/>').join('') + '</g>';
+  const front = t => '<path d="'+cloud+'" fill="#171c24" stroke="#e8edf3" stroke-width="4" stroke-linejoin="round" transform="'+t+'"/>';
+  let s;
+  if (c === 0) s = sun(55,55,20);
+  else if (c <= 2) s = sun(68,40,15) + front('translate(-6 12)');
+  else if (c === 3) s = '<path d="'+cloud+'" fill="none" stroke="#7f8da3" stroke-width="4" transform="translate(14 -6) scale(.85)"/>' + front('translate(-6 14)');
+  else if (c <= 48) s = line(cloud,null,4).replace('<path', '<path transform="translate(0 -10)"') + line('M22 76h66M32 88h52M24 100h44', '#9aa7b5');
+  else if ((c >= 71 && c <= 77) || c === 85 || c === 86) s = line(cloud) + [38,56,74].map(x => line('M'+x+' 82v14M'+(x-6)+' 85l12 8M'+(x+6)+' 85l-12 8', '#7fd0f0', 3)).join('');
+  else if (c >= 95) s = line(cloud) + line('M58 68 44 90h11l-6 18 22-27H59l8-13z', '#f5c542');
+  else s = line(cloud) + line('M40 82l-5 14M56 82l-5 14M72 82l-5 14', '#35c5f4');
+  return '<svg width="'+size+'" height="'+size+'" viewBox="0 0 110 110" style="display:block;flex:none">'+s+'</svg>';
+}
+/* Docker page and power menu. Triggering only works with the kiosk's key (#key=...). */
+const KEY = (location.hash.match(/key=([A-Za-z0-9]+)/)||[])[1] || '';
+let dock = null, dPage = 0, armed = null, armTimer = 0;
+const PER = 7;
+async function act(action, name){
+  try { const r = await fetch('/api/action', {method:'POST', headers:{'Content-Type':'application/json','X-Key':KEY}, body:JSON.stringify({action, name})}); return r.ok; } catch (e) { return false; }
+}
+async function loadDocker(){
+  try { const r = await fetch('/api/docker', {cache:'no-store'}); if (!r.ok) throw 0; const was = dock && dock.busy; dock = await r.json(); renderDocker(); if (was && !dock.busy) setTimeout(load, 4000); }
+  catch (e) { $('docker').innerHTML = '<div class="muted" style="font-size:28px;margin:auto">Docker nicht erreichbar</div>'; }
+}
+setInterval(() => { if (page === 5 && !openKind) loadDocker(); }, 5000);
+const IC = { up:'M12 19V6M6 11l6-6 6 6M5 21h14', stop:'M7 7h10v10H7z', play:'M8 5l11 7-11 7z', restart:'M20 11a8 8 0 1 0-2.3 6.2M20 4v7h-7' };
+function renderDocker(){
+  if (!dock) return;
+  const it = dock.items, pages = Math.max(1, Math.ceil(it.length/PER)); dPage = Math.min(Math.max(dPage,0), pages-1);
+  const run = it.filter(x=>x.running).length, ups = it.filter(x=>x.update).length, can = it.filter(x=>x.can).length;
+  const pill = (attr,label,bg,fg) => '<div '+attr+' style="height:64px;padding:0 30px;border-radius:30px;font-size:22px;font-weight:800;display:flex;align-items:center;justify-content:center;background:'+bg+';color:'+fg+'">'+label+'</div>';
+  const right = dock.busy ? '<div style="font-size:24px;color:#f5c542;font-weight:700">'+(dock.job==='check'?'Suche nach Updates …':'Aktualisierung läuft …')+'</div>'
+    : !KEY ? '' : '<div style="display:flex;gap:12px">'+pill('data-do="check" data-n=""','Auf Updates prüfen','#2b323e','#e8edf3')+(can?pill('data-do="updateall" data-n=""',armed==='updateall|'?'Wirklich? Nochmal tippen':'Alle installieren','#f5c542','#171c24'):'')+'</div>';
+  const head = '<div style="height:64px;flex:none;display:flex;justify-content:space-between;align-items:center"><div style="font-size:24px;color:#9aa7b5">Docker · '+run+' laufen · <span style="color:'+(ups?Y:G)+';font-weight:700">'+(ups?ups+(ups===1?' Update':' Updates')+' verfügbar':'alles aktuell')+'</span></div>'+right+'</div>';
+  const key = (what,x,icon,on,color) => { const a = armed === what+'|'+x.name;
+    return '<div '+(on?'data-do="'+what+'" data-n="'+esc(x.name)+'"':'')+' style="width:76px;height:62px;flex:none;border-radius:14px;display:flex;align-items:center;justify-content:center;font-size:20px;font-weight:800;background:'+(a?R:what==='update'&&on?Y:'#2b323e')+';color:'+(a?'#fff':what==='update'&&on?'#171c24':color)+';opacity:'+(on?1:.25)+'">'
+      + (a ? 'OK?' : '<svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="'+IC[icon]+'"/></svg>') + '</div>'; };
+  const rows = it.slice(dPage*PER, dPage*PER+PER).map(x => {
+    const free = KEY && !dock.busy && !x.busy && !x.self;
+    const keys = '<div style="display:flex;gap:10px">'+key('update',x,'up',KEY&&!dock.busy&&x.can,'#e8edf3')+(x.running?key('stop',x,'stop',free,'#ff8a8a'):key('start',x,'play',free,G))+key('restart',x,'restart',free&&x.running,'#e8edf3')+'</div>';
+    const state = x.busy ? '<span style="color:'+Y+'">läuft Update …</span>' : x.running ? 'läuft' : 'gestoppt';
+    return '<div style="flex:1;min-height:0;background:#171c24;border-radius:16px;display:flex;align-items:center;gap:22px;padding:0 18px 0 24px;'+(x.update?'border:3px solid #f5c542':'')+'">'
+      + '<div style="width:60px;height:60px;flex:none;position:relative;border-radius:12px;background:#202733;display:flex;align-items:center;justify-content:center;font-size:28px;font-weight:800;color:#9aa7b5">'+esc(x.name[0].toUpperCase())+'<img alt="" src="/api/dicon/'+encodeURIComponent(x.name)+'" onerror="this.remove()" style="position:absolute;inset:0;width:100%;height:100%;border-radius:12px;background:#202733;object-fit:contain"></div>'
+      + '<div style="flex:1;min-width:0;overflow:hidden;white-space:nowrap"><div style="font-size:28px;font-weight:700">'+esc(x.name)+'</div><div style="font-size:19px;color:#9aa7b5">'+esc(x.image)+'</div></div>'
+      + '<div style="width:170px;display:flex;align-items:center;gap:10px;font-size:20px;color:'+(x.running?G:'#9aa7b5')+'"><div style="width:14px;height:14px;border-radius:7px;background:'+(x.running?G:'#5d6b82')+'"></div>'+state+'</div>'
+      + '<div style="width:150px;font-size:20px;font-weight:700;color:'+(x.update?Y:x.current?G:'#7d8a9c')+'">'+(x.update?'Update da':x.current?'✓ aktuell':'nicht prüfbar')+'</div>'+keys+'</div>'; }).join('')
+    + '<div style="flex:1"></div>'.repeat(PER - it.slice(dPage*PER, dPage*PER+PER).length);
+  const ar = (d,s,on) => '<div data-nav="'+d+'" style="height:230px;border-radius:20px;background:rgba(120,140,165,.28);display:flex;align-items:center;justify-content:center;font-size:40px;opacity:'+(on?1:.3)+'">'+s+'</div>';
+  const html = head + '<div style="flex:1;min-height:0;display:flex;gap:16px"><div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:10px">'+rows+'</div>'
+    + '<div style="width:88px;flex:none;display:flex;flex-direction:column;justify-content:flex-start;gap:20px;text-align:center">'+ar(-1,'▲',dPage>0)+'<div style="font-size:22px;color:#9aa7b5">'+(dPage+1)+' / '+pages+'</div>'+ar(1,'▼',dPage<pages-1)+'</div></div>';
+  if ($('docker').dataset.h !== html) { $('docker').dataset.h = html; $('docker').innerHTML = html; }
+}
+function arm(n){ armed = n; clearTimeout(armTimer); armTimer = setTimeout(() => { armed = null; renderDocker(); }, 4000); renderDocker(); }
+$('docker').addEventListener('pointerdown', async e => {
+  idle = Date.now();
+  const nav = e.target.closest('[data-nav]'); if (nav) { dPage += +nav.dataset.nav; renderDocker(); return; }
+  const b = e.target.closest('[data-do]'); if (!b) return;
+  const what = b.dataset.do, n = b.dataset.n, id = what+'|'+n;
+  if (what !== 'check' && what !== 'start' && armed !== id) { arm(id); return; }
+  armed = null; renderDocker(); await act(what, n || null); loadDocker();
+});
+/* Power: shutdown and reboot only after holding for 3 seconds */
+function vPower(){
+  const svg = (c,d) => '<svg width="110" height="110" viewBox="0 0 24 24" fill="none" stroke="'+c+'" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">'+d+'</svg>';
+  const opt = (id,c,d,t,s,extra) => '<div data-p="'+id+'" class="tile" style="border-radius:28px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:24px;text-align:center;padding:24px;'+(extra||'')+'">'+svg(c,d)+'<div style="font-size:36px;font-weight:800">'+t+'</div><div style="font-size:22px;color:#9aa7b5">'+s+'</div></div>';
+  return '<div style="position:absolute;left:48px;top:48px">'+lab('ENERGIE')+'<div style="font-size:44px;font-weight:800;margin-top:12px">Was soll passieren?</div></div>'
+    + '<div style="position:absolute;left:48px;right:48px;top:200px;height:440px;display:grid;grid-template-columns:1fr 1fr 1fr;gap:24px">'
+    + opt('shutdown','#ff5d5d','<path d="M12 3v9M7 6.5a8 8 0 1 0 10 0"/>','Herunterfahren','Server aus')
+    + opt('reboot','#f5c542','<path d="M20 11a8 8 0 1 0-2.3 6.2M20 4v7h-7"/>','Neustart','Server startet neu')
+    + opt('reload','#35c5f4','<path d="M3 5h18v12H3zM8 21h8M12 17v4"/>','Anzeige neu laden','nur das Display') + '</div>'
+    + '<div class="tile" style="position:absolute;left:48px;right:48px;top:680px;height:130px;padding:28px 36px;display:flex;flex-direction:column;gap:18px"><div id="pText" style="font-size:26px">'+(KEY?'Herunterfahren und Neustart: 3 Sekunden gedrückt halten':'Herunterfahren und Neustart nur am Kassenmonitor möglich')+'</div><div style="height:16px;border-radius:8px;background:#2b3442"><div id="pBar" style="width:0;height:16px;border-radius:8px;background:#ff5d5d"></div></div></div>';
+}
+let hold = null;   // {k, t, up, start}
+function hlog(msg){ if (KEY) act('log', msg); }
+function resetBar(){ const b = $('pBar'); if (b) { b.style.transition = 'none'; b.style.width = 0; } }
+function endHold(){ if (!hold) return; const k = hold.k, held = (hold.upAt || Date.now()) - hold.start; clearTimeout(hold.t); clearTimeout(hold.up); hold = null;
+  // Releasing just before the end counts: the bar already looks full then
+  if (held >= 2400) { hlog(k + ' ausgeloest, losgelassen nach ' + held + ' ms'); runPower(k); return; }
+  hlog(k + ' abgebrochen nach ' + held + ' ms'); resetBar(); }
+// a short dropout of the pressure touchscreen (< 350 ms) does not count as release
+function stopHold(){ if (hold && !hold.up) { hold.upAt = Date.now(); hold.up = setTimeout(endHold, 350); } }
+function bigMsg(title, sub, color){
+  let o = $('pOver');
+  if (!o) { o = document.createElement('div'); o.id = 'pOver';
+    o.style.cssText = 'position:fixed;left:0;top:0;right:0;bottom:0;z-index:999;background:#000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:24px;color:#fff;text-align:center';
+    document.body.appendChild(o); }
+  o.innerHTML = '<div style="font-size:120px;font-weight:700;color:'+color+'">'+title+'</div><div style="font-size:32px;color:#8b97a8">'+sub+'</div>';
+  return o;
+}
+async function runPower(k){
+  const down = k === 'shutdown';
+  const o = bigMsg(down ? 'Shutdown' : 'Reboot', down ? 'Server fährt herunter …' : 'Server startet neu …', down ? '#ff5d5d' : '#f5c542');
+  const fail = why => { bigMsg('Fehler', why + ' · zum Schließen tippen', '#ff5d5d'); o.onpointerdown = () => o.remove(); };
+  let status = 0;
+  try { const r = await fetch('/api/action', {method:'POST', headers:{'Content-Type':'application/json','X-Key':KEY}, body:JSON.stringify({action:k})}); status = r.status; }
+  catch (e) { fail('Dashboard nicht erreichbar'); return; }
+  if (status !== 200) { fail('Hat nicht geklappt (' + status + ')'); return; }
+  setTimeout(() => fail('Server reagiert nicht'), 180000);
+}
+$('detail').addEventListener('pointerdown', e => {
+  const t = e.target.closest('[data-p]'); if (!t) return; e.preventDefault(); idle = Date.now();
+  const k = t.dataset.p; if (k === 'reload') { location.reload(); return; }
+  if (!KEY) return;
+  if (hold && hold.k === k) { clearTimeout(hold.up); hold.up = null; hold.upAt = 0; return; }
+  endHold();
+  const b = $('pBar'); resetBar(); b.offsetWidth; b.style.transition = 'width 3s linear'; b.style.width = '100%';
+  hlog(k + ' gedrueckt');
+  hold = {k, start: Date.now(), up: null, t: setTimeout(() => {
+    hlog(k + ' ausgeloest' + (hold.upAt ? ', losgelassen nach ' + (hold.upAt - hold.start) + ' ms' : ' beim Halten'));
+    clearTimeout(hold.up); hold = null; runPower(k); }, 3000)};
+});
+addEventListener('pointerup', stopHold); addEventListener('pointercancel', stopHold);
+addEventListener('contextmenu', e => e.preventDefault());
+if (location.hash.startsWith('#demo-power-')) setTimeout(() => bigMsg(location.hash.endsWith('shutdown') ? 'Shutdown' : 'Reboot', location.hash.endsWith('shutdown') ? 'Server fährt herunter …' : 'Server startet neu …', location.hash.endsWith('shutdown') ? '#ff5d5d' : '#f5c542'), 1500);
+function openPower() { openKind = 'power'; idle = Date.now(); $('detail').innerHTML = vPower() + CLOSE; $('detail').classList.add('on'); }
+if (/#p6/.test(location.hash)) setTimeout(() => show(5), 500);
+/* All messages in full length */
+function vMessages(h){
+  h = h || [];
+  const head = '<div style="position:absolute;left:48px;top:48px">'+lab('MELDUNGEN')+'<div style="font-size:44px;font-weight:800;margin-top:12px">'+(h.length ? h.length+(h.length===1?' Meldung':' Meldungen') : 'Alles in Ordnung')+'</div></div>';
+  const list = h.map(m => '<div class="tile" style="flex:none;display:flex;gap:20px;padding:26px 30px"><div style="flex:none;width:16px;height:16px;border-radius:8px;margin-top:9px;background:'+(m.type==='error'?R:Y)+'"></div><div style="min-width:0"><div style="font-size:28px;font-weight:800">'+esc(m.app)+' <span style="font-size:20px;font-weight:400;color:'+(m.type==='error'?R:Y)+'">'+(m.type==='error'?'Fehler':'Warnung')+'</span></div><div style="font-size:24px;line-height:1.45;color:#c7d0da;margin-top:8px;overflow-wrap:anywhere">'+esc(m.message)+'</div></div></div>').join('');
+  return head + '<div style="position:absolute;left:48px;right:48px;top:172px;bottom:40px;overflow-y:auto;display:flex;flex-direction:column;gap:16px;touch-action:pan-y">'+list+'</div>';
+}
+function openMessages(){ if (!cur) return; openKind = 'messages'; idle = Date.now(); $('detail').innerHTML = vMessages(cur.health) + CLOSE; $('detail').classList.add('on'); }
+$('upd').addEventListener('click', e => { e.stopPropagation(); idle = Date.now(); closeDetail(); show(5); loadDocker(); });
+$('sub').parentElement.addEventListener('click', openUnraid);
+$('strip').firstElementChild.firstElementChild.addEventListener('click', openMessages);
+if (/#msg/.test(location.hash)) setTimeout(openMessages, 2500);
+document.addEventListener('pointerdown', () => { idle = Date.now(); }, true);
+/* Standby: show the clock view immediately until someone taps */
+let standby = false;
+function standbyOn(){ standby = true; closeDetail(); $('amb').classList.add('on'); ambDraw(); }
+$('amb').addEventListener('click', () => { standby = false; });
+if (/#standby/.test(location.hash)) setTimeout(standbyOn, 2500);
+/* Search for all missing titles */
+function openMissing(){
+  openKind = 'missing'; idle = Date.now(); $('detail').classList.add('on');
+  const big = (id, t, sub, col, style) => '<div data-miss="'+id+'" data-t="'+t+'" class="key" style="flex:none;position:absolute;flex-direction:column;gap:12px;border-radius:24px;background:'+col+';'+style+'"><div style="font-size:40px">'+t+'</div><div style="font-size:21px;font-weight:400;opacity:.8">'+sub+'</div></div>';
+  $('detail').innerHTML = '<div style="position:absolute;left:48px;top:48px">'+lab('FEHLENDE TITEL')+'<div style="font-size:44px;font-weight:800;margin-top:12px">'+(KEY?'Wo soll gesucht werden?':'Nur am Kassenmonitor')+'</div></div>'
+    + big('radarr','Radarr','Fehlende Filme','#2b323e','left:48px;top:190px;width:577px;height:290px')
+    + big('sonarr','Sonarr','Fehlende Folgen','#2b323e','left:655px;top:190px;width:577px;height:290px')
+    + big('all','Alle suchen','Radarr und Sonarr','#2f8f5f','left:48px;top:520px;width:1184px;height:240px') + CLOSE;
+}
+$('detail').addEventListener('click', async e => {
+  const b = e.target.closest('[data-miss]'); if (!b || openKind !== 'missing' || !KEY || b.dataset.done) return; idle = Date.now();
+  const t = b.firstElementChild;
+  if (!b.dataset.armed) { b.dataset.armed = 1; t.textContent = 'Nochmal tippen'; b.style.background = '#e5484d';
+    setTimeout(() => { if (b.dataset.armed && !b.dataset.done) { delete b.dataset.armed; t.textContent = b.dataset.t; b.style.background = b.dataset.miss === 'all' ? '#2f8f5f' : '#2b323e'; } }, 5000); return; }
+  b.dataset.done = 1; t.textContent = '…'; const ok = await act('missing', b.dataset.miss);
+  t.textContent = ok ? '✓ Suche läuft' : 'Hat nicht geklappt'; b.style.background = ok ? '#2f8f5f' : '#e5484d';
+});
+if (/#missing/.test(location.hash)) setTimeout(openMissing, 1500);
+/* Side menu */
+const MI = d => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="'+d+'"/></svg>';
+const MENU = [
+  ['Suche', 'M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM15.5 15.5 21 21', () => { closeDetail(); openSearch(); }],
+  ['Fehlende suchen', 'M4 12a8 8 0 0 1 14-5.3L20 9M20 4v5h-5M20 12a8 8 0 0 1-14 5.3L4 15M4 20v-5h5', () => openMissing()],
+  ['Downloads', 'M12 4v11M7 11l5 5 5-5M5 20h14', () => openDownloads()],
+  ['Einstellungen', 'M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1', () => openSettings()],
+  ['Docker', 'M4 11h3.4V7.8h3.4V11h3.4M7.4 11h3.4M10.8 7.8V4.6h3.4V11M10.8 7.8h3.4M4 11V7.8h3.4M2.5 11h15.2c.4-1.8 1.6-2.6 3.8-2.2-.3 1.7-1.3 2.6-2.8 2.8-1.2 4.4-4.4 6.9-8.8 6.9-4.6 0-7.4-2.7-7.4-7.5z', () => show(5), 5],
+  ['Standby', 'M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5z', () => standbyOn()],
+];
+MENU.forEach(([name, path, run, p]) => { const b = document.createElement('div'); b.className = 'mi'; if (p !== undefined) b.dataset.p = p; b.innerHTML = MI(path)+'<span>'+name+'</span>';
+  b.addEventListener('click', () => { $('shade').classList.remove('on'); idle = Date.now(); if (p !== undefined) { $('detail').classList.remove('on'); openKind = null; } run(); }); $('menu').appendChild(b); });
+const menuMsg = document.createElement('div'); menuMsg.id = 'menumsg';
+function openMenu(){ idle = Date.now(); document.querySelectorAll('.mi').forEach(b => b.classList.toggle('cur', b.dataset.p === String(page)));
+  const h = (cur && cur.health) || []; menuMsg.innerHTML = '<div class="mh">MELDUNGEN</div>' + (h.length ? h.map(m => '<div class="mm"><b style="color:'+(m.type==='error'?R:Y)+'">'+esc(m.app)+'</b> '+esc(m.message)+'</div>').join('') : '<div class="mm">keine</div>');
+  $('menu').appendChild(menuMsg);
+  const unten = [...$('menu').querySelectorAll('.mi')].filter(b => /^(Einstellungen|Standby)$/.test(b.textContent));
+  unten.forEach((b, i) => { b.style.marginTop = i ? '0' : '28px'; $('menu').appendChild(b); });
+  $('shade').classList.add('on'); }
+$('burger').addEventListener('click', openMenu);
+$('homebtn').addEventListener('click', () => { idle = Date.now(); closeDetail(); show(0); });
+$('dicebtn').addEventListener('click', () => { idle = Date.now(); closeDetail(); show(4); });
+$('searchbtn').addEventListener('click', () => { idle = Date.now(); closeDetail(); openSearch(); });
+$('menupower').addEventListener('click', () => { $('shade').classList.remove('on'); idle = Date.now(); openPower(); });
+$('shade').addEventListener('click', e => { if (e.target === $('shade') || e.target === $('menuclose')) $('shade').classList.remove('on'); });
+setInterval(() => { if (Date.now()-idle > 30000) $('shade').classList.remove('on'); }, 5000);
+if (/#menu/.test(location.hash)) setTimeout(openMenu, 1500);
+if (/#power/.test(location.hash)) setTimeout(openPower, 800);
+/* Unraid view: version, updates, changelog on demand */
+const md = t => { const inl = s => esc(s).replace(/&lt;http[^&]*(&amp;[^&]*)*&gt;/g,'').replace(/\[([^\]]+)\]\([^)]*\)/g,'$1').replace(/\*\*([^*]+)\*\*/g,'<b>$1</b>').replace(/`([^`]+)`/g,'<b style="font-weight:600">$1</b>');
+  return t.split('\n').map(l => { const s = l.trim(); let m; if (!s || /^(<|:::|import |\{|---|\|[-: |]+\|?$)/.test(s)) return '';
+    if ((m = s.match(/^(#{1,6})\s+(.*)/))) return '<div style="font-weight:800;font-size:'+(m[1].length<3?27:22)+'px;margin:18px 0 8px">'+inl(m[2])+'</div>';
+    if ((m = s.match(/^[*+-]\s+(.*)/))) return '<div style="display:flex;gap:12px;margin:5px 0 5px '+(l.search(/\S/)*8)+'px"><span>•</span><span>'+inl(m[1])+'</span></div>';
+    return '<div style="margin:8px 0">'+inl(s)+'</div>'; }).join(''); };
+const dstr = d => d ? d.split('-').reverse().join('.') : '';
+const btn = (id, label, extra) => '<div '+id+' style="flex:none;height:76px;padding:0 30px;border-radius:18px;display:flex;align-items:center;justify-content:center;font-size:22px;font-weight:700;background:#2b323e;'+(extra||'')+'">'+label+'</div>';
+function vUnraid(u){
+  const head = '<div style="position:absolute;left:48px;top:48px">'+lab('BETRIEBSSYSTEM')+'<div style="font-size:44px;font-weight:800;margin-top:12px">Unraid '+esc(u.installed||'?')+'</div></div>';
+  const state = u.error ? '<span style="color:'+Y+'">'+esc(u.error)+'</span>' : u.newer.length ? '<span style="color:'+Y+'">Neue Version '+esc(u.latest)+' vom '+dstr(u.newer[0].date)+'</span>' : '<span style="color:'+G+'">Auf dem neuesten Stand</span>';
+  const list = u.newer.length ? '<div class="tile" style="flex:none;padding:24px 30px;font-size:22px;line-height:1.7">'+u.newer.map(r => '<div style="display:flex;justify-content:space-between"><b>'+esc(r.version)+'</b><span style="color:#9aa7b5">'+dstr(r.date)+'</span></div>').join('')+'<div style="font-size:17px;color:#9aa7b5;margin-top:10px">Installiert wird direkt die neueste Version.</div></div>' : '';
+  const buttons = '<div style="display:flex;gap:16px;flex-wrap:wrap">'+(u.installed?btn('data-cl="'+esc(u.installed)+'"','Changelog '+esc(u.installed)+' (installiert)'):'')+(u.newer.length?btn('data-cl="'+esc(u.latest)+'"','Changelog '+esc(u.latest)+' (neu)','background:#2f4a63'):'')+'</div>';
+  return head + '<div style="position:absolute;left:48px;right:48px;top:180px;display:flex;flex-direction:column;gap:20px"><div style="font-size:30px;font-weight:700">'+state+'</div>'+list+buttons+(u.newer.length?'<div id="osbox"></div>':'')+'</div>';
+}
+function openUnraid(){ if (!cur || !cur.unraid) return; openKind = 'unraid'; idle = Date.now(); $('detail').innerHTML = vUnraid(cur.unraid) + CLOSE; $('detail').classList.add('on'); osPoll(); }
+async function openChangelog(v){
+  idle = Date.now(); openKind = 'changelog';
+  $('detail').innerHTML = '<div style="position:absolute;left:48px;top:48px">'+lab('CHANGELOG')+'<div style="font-size:40px;font-weight:800;margin-top:12px">Unraid '+esc(v)+'</div></div><div id="cltext" class="tile" style="position:absolute;left:48px;right:176px;top:172px;bottom:40px;overflow-y:auto;display:block;padding:14px 30px;font-size:20px;line-height:1.45;color:#c7d0da;overflow-wrap:anywhere">Lade …</div>'
+    + '<div data-scroll="-1" style="position:absolute;right:48px;top:172px;width:104px;height:360px;border-radius:18px;background:#2b323e;display:flex;align-items:center;justify-content:center;font-size:40px">▲</div><div data-scroll="1" style="position:absolute;right:48px;bottom:40px;width:104px;height:360px;border-radius:18px;background:#2b323e;display:flex;align-items:center;justify-content:center;font-size:40px">▼</div>' + CLOSE;
+  $('detail').classList.add('on');
+  let text = null; try { text = (await (await fetch('/api/unraid/changelog?v='+encodeURIComponent(v))).json()).text; } catch (e) {}
+  if ($('cltext')) $('cltext').innerHTML = text ? md(text) : 'Changelog nicht erreichbar';
+}
+$('detail').addEventListener('click', e => { const c = e.target.closest('[data-cl]'), s = e.target.closest('[data-scroll]');
+  if (c) openChangelog(c.dataset.cl); if (s && $('cltext')) { idle = Date.now(); $('cltext').scrollBy({top: s.dataset.scroll * $('cltext').clientHeight * .85}); } });
+if (/#unraid/.test(location.hash)) setTimeout(openUnraid, 2500);
+if (/#changelog/.test(location.hash)) setTimeout(() => openChangelog(cur.unraid.installed), 2500);
+/* System update: only on the kiosk, only after holding for 3 seconds */
+let osHold = null, osTimer = null;
+function osBox(job){
+  const u = cur.unraid, box = $('osbox'); if (!box) return;
+  if (job.state === 'running') { box.innerHTML = '<div style="font-size:26px;font-weight:700;color:'+Y+'">Update wird installiert … Server nicht ausschalten</div>'+(job.log||[]).map(l => '<div style="font-size:16px;color:#9aa7b5;margin-top:6px">'+esc(l)+'</div>').join(''); return; }
+  if (job.state === 'done') { box.innerHTML = '<div style="font-size:26px;font-weight:700;color:'+G+'">Update installiert. Zum Abschluss neu starten.</div><div style="margin-top:18px;display:flex">'+btn('data-reboot="1"','Zum Neustart','background:#2f4a63')+'</div>'; return; }
+  const fail = job.state === 'failed' ? '<div style="font-size:22px;color:'+R+';margin-bottom:14px">Update fehlgeschlagen: '+esc((job.log||[]).join(' · '))+'</div>' : '';
+  box.innerHTML = fail + (KEY ? '<div data-os="1" style="height:96px;border-radius:20px;background:#f5c542;color:#171c24;display:flex;align-items:center;justify-content:center;font-size:28px;font-weight:800;position:relative;overflow:hidden"><div id="osBar" style="position:absolute;left:0;top:0;bottom:0;width:0;background:rgba(0,0,0,.25)"></div><span style="position:relative">System auf '+esc(u.latest)+' aktualisieren · 3 Sekunden halten</span></div>' : '<div style="font-size:20px;color:#9aa7b5">Aktualisieren nur am Kassenmonitor möglich</div>')
+    + '<div style="font-size:17px;color:#9aa7b5;margin-top:12px">Vorher den Changelog lesen. Wirksam wird das Update erst nach einem Neustart.</div>';
+}
+async function osPoll(){ clearTimeout(osTimer); if (openKind !== 'unraid' || !$('osbox')) return; let job = {state:null}; try { job = await (await fetch('/api/unraid/job',{cache:'no-store'})).json(); } catch (e) {}
+  if (!osHold) osBox(job); if (job.state === 'running') { idle = Date.now(); osTimer = setTimeout(osPoll, 3000); } }
+function osStop(){ if (!osHold) return; clearTimeout(osHold); osHold = null; const b = $('osBar'); if (b) { b.style.transition = 'none'; b.style.width = 0; } }
+$('detail').addEventListener('pointerdown', e => {
+  if (e.target.closest('[data-reboot]')) { e.preventDefault(); openPower(); return; }
+  if (!e.target.closest('[data-os]') || !KEY) return; e.preventDefault(); idle = Date.now(); osStop();
+  const b = $('osBar'); b.style.transition = 'none'; b.style.width = 0; b.offsetWidth; b.style.transition = 'width 3s linear'; b.style.width = '100%';
+  osHold = setTimeout(async () => { osHold = null; const ok = await act('osupdate'); if (ok) osPoll(); else osBox({state:'failed', log:['Start nicht möglich']}); }, 3000);
+});
+addEventListener('pointerup', osStop); addEventListener('pointercancel', osStop);
+/* Coming soon */
+const wd = d => { const x = new Date(d), t = new Date(); const diff = Math.round((new Date(x.getFullYear(),x.getMonth(),x.getDate()) - new Date(t.getFullYear(),t.getMonth(),t.getDate()))/864e5);
+  return diff === 0 ? 'Heute' : diff === 1 ? 'Morgen' : x.toLocaleDateString('de-DE', {weekday: diff < 7 ? 'long' : undefined, day: diff < 7 ? undefined : '2-digit', month: diff < 7 ? undefined : '2-digit'}); };
+const thumb = (app,id,w,h) => '<img alt="" src="/poster/'+app+'/'+id+'" style="width:'+w+'px;height:'+h+'px;flex:none;border-radius:8px;object-fit:cover;background:#202733">';
+async function loadSoon(){
+  let c; try { c = await (await fetch('/api/calendar',{cache:'no-store'})).json(); } catch (e) { return; }
+  const none = t => '<div class="muted" style="font-size:22px;padding:20px 4px">'+t+'</div>';
+  const col = (title, color, rows) => '<div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:10px;overflow:hidden"><div class="label" style="color:'+color+';margin:4px 0 2px">'+title+'</div>'+rows+'</div>';
+  const s = c.shows.slice(0,7).map(e => '<div class="row" data-open="series" data-id="'+e.id+'">'+thumb('sonarr',e.id,56,82)+'<div style="flex:1;min-width:0;white-space:nowrap;overflow:hidden"><div style="font-size:23px;font-weight:700;text-overflow:ellipsis;overflow:hidden">'+esc(e.title)+'</div><div class="muted" style="font-size:18px;text-overflow:ellipsis;overflow:hidden">'+e.code+(e.name?' · '+esc(e.name):'')+'</div></div><div style="text-align:right;font-size:19px;font-weight:700;color:'+(e.have?G:B)+'">'+wd(e.date)+'<div class="muted" style="font-size:16px;font-weight:400">'+(e.have?'✓ da':new Date(e.date).toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'}))+'</div></div></div>').join('');
+  const m = c.movies.slice(0,6).map(e => '<div class="row" data-open="movie" data-id="'+e.id+'">'+thumb('radarr',e.id,56,82)+'<div style="flex:1;min-width:0;white-space:nowrap;overflow:hidden"><div style="font-size:23px;font-weight:700;text-overflow:ellipsis;overflow:hidden">'+esc(e.title)+'</div><div class="muted" style="font-size:18px">'+(e.year||'')+'</div></div><div style="font-size:19px;font-weight:700;color:'+Y+'">'+wd(e.date)+'</div></div>').join('');
+  $('soon').innerHTML = col('NEUE FOLGEN', B, s || none('In den nächsten 3 Wochen nichts')) + col('KOMMENDE FILME', Y, m || none('Nichts angekündigt'));
+}
+$('soon').addEventListener('click', e => { const r = e.target.closest('[data-open]'); if (r) { idle = Date.now(); openDetail(r.dataset.open, +r.dataset.id); } });
+
+/* What shall we watch? Default: suggestions that are not on the server yet */
+let pickMode = 'new', pickType = '', pickG = '', pickShort = false, pickId = '', pickSeq = 0;
+const CHIPS = [['','Alle'],['action','Action'],['comedy','Komödie'],['family','Familie'],['thriller','Thriller'],['horror','Horror'],['scifi','Fantasy']];
+const chip = (attr,label,on) => '<div class="chip'+(on?' on':'')+'" '+attr+'>'+label+'</div>';
+async function roll(){
+  idle = Date.now(); const seq = ++pickSeq, neu = pickMode === 'new';
+  const top = '<div style="display:flex;gap:10px;flex:none">'+chip('data-mode="new"','Neu für mich',neu)+chip('data-mode="own"','Meine Sammlung',!neu)
+    + (neu ? '<div style="flex:1"></div>'+chip('data-type=""','Beides',pickType==='')+chip('data-type="movie"','Filme',pickType==='movie')+chip('data-type="tv"','Serien',pickType==='tv') : '')+'</div>'
+    + '<div style="display:flex;gap:10px;flex:none">'+CHIPS.map(c => chip('data-g="'+c[0]+'"',c[1],pickG===c[0])).join('')+chip('data-short="1"','Kurz',pickShort)+'</div>';
+  if (!$('pick').innerHTML) $('pick').innerHTML = top + '<div class="muted" style="font-size:28px;margin:auto">Suche Vorschläge …</div>';
+  let d; try { d = await (await fetch((neu ? '/api/discover?type='+pickType+'&' : '/api/random?')+'genre='+pickG+'&short='+(pickShort?1:0)+'&skip='+pickId,{cache:'no-store'})).json(); } catch (e) { d = null; }
+  if (seq !== pickSeq) return;
+  const m = d && (neu ? d.item : d.movie); if (m) pickId = neu ? m.key : m.id;
+  const poster = m && (neu ? m.poster : '/poster/radarr/'+m.id), back = m && (neu ? m.fanart : '/fanart/radarr/'+m.id);
+  const body = !m ? '<div class="muted" style="font-size:28px;margin:auto">'+(d?'Nichts Passendes gefunden':'Vorschläge gerade nicht erreichbar')+'</div>'
+    : '<div style="flex:1;min-height:0;display:flex;gap:30px;position:relative;border-radius:20px;overflow:hidden;background:#171c24;padding:28px">'
+    + (back ? '<img alt="" src="'+esc(back)+'" onerror="this.remove()" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:.22">' : '')
+    + '<img alt="" '+(neu?'':'data-film="'+m.id+'"')+' src="'+esc(poster)+'" style="position:relative;width:300px;height:444px;align-self:center;flex:none;border-radius:14px;object-fit:cover">'
+    + '<div style="position:relative;flex:1;min-width:0;display:flex;flex-direction:column;gap:14px"><div class="label" style="color:'+Y+'">'+(neu?(m.type==='tv'?'SERIE':'FILM')+' · NOCH NICHT AUF DEM SERVER':'AUS DEINER SAMMLUNG · '+d.count+' FILME')+'</div><div style="font-size:42px;font-weight:800;line-height:1.1">'+esc(m.title)+'</div>'
+    + '<div class="soft" style="font-size:23px">'+(m.year||'')+(m.runtime?' · '+(m.type==='tv'?m.runtime+' Min je Folge':Math.floor(m.runtime/60)+' Std '+(m.runtime%60)+' Min'):'')+(m.rating?' · ★ '+String(m.rating).replace('.',','):'')+'</div>'
+    + (m.seasons ? '<div style="font-size:27px;font-weight:800">'+m.seasons+(m.seasons===1?' Staffel':' Staffeln')+' · '+m.episodes+' Folgen</div>' : '')
+    + '<div class="muted" style="font-size:20px">'+esc(m.genres.join(' · '))+'</div><div style="font-size:21px;line-height:1.5;overflow:hidden;flex:1;min-height:0">'+esc(m.overview)+'</div>'
+    + '<div style="flex:none;display:flex;gap:14px"><div data-roll="1" style="flex:1;height:92px;border-radius:20px;background:#f5c542;color:#171c24;display:flex;align-items:center;justify-content:center;font-size:30px;font-weight:800;gap:14px"><svg width="46" height="46" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"><rect x="2.5" y="9" width="11.5" height="11.5" rx="3" transform="rotate(-10 8.25 14.75)"/><path d="M11.5 7.2l1-2.600a2.6 2.6 0 0 1 3.400-1.500l4.600 1.900a2.6 2.6 0 0 1 1.400 3.400l-1.900 4.600a2.6 2.6 0 0 1-2.800 1.600"/><path d="M6 13h.01M10.500 16.500h.01M15.500 7h.01M18.500 8.300h.01" stroke-width="2.4"/></svg>Nochmal würfeln</div>'
+    + (neu && KEY ? '<div data-get="'+m.key+'" data-tv="'+(m.type==='tv'?1:0)+'" style="flex:1;height:92px;border-radius:20px;background:#2f8f5f;color:#fff;display:flex;align-items:center;justify-content:center;font-size:30px;font-weight:800;text-align:center">⬇ Holen</div>' : '') + '</div></div></div>';
+  $('pick').innerHTML = top + body;
+}
+$('pick').addEventListener('click', e => { const q = s => e.target.closest(s), g = q('[data-g]'), mo = q('[data-mode]'), ty = q('[data-type]'), f = q('[data-film]');
+  const get = q('[data-get]'); if (get) { fetchTitle(get); return; }
+  if (mo) { pickMode = mo.dataset.mode; pickId = ''; roll(); } else if (ty) { pickType = ty.dataset.type; roll(); } else if (g) { pickG = g.dataset.g; roll(); }
+  else if (q('[data-short]')) { pickShort = !pickShort; roll(); } else if (q('[data-roll]')) roll(); else if (f) { idle = Date.now(); openDetail('movie', +f.dataset.film); } });
+
+/* Live downloads */
+let dlTimer = null;
+async function loadDownloads(){
+  clearTimeout(dlTimer); if (openKind !== 'downloads') return;
+  let d = null; try { d = await (await fetch('/api/downloads',{cache:'no-store'})).json(); } catch (e) {}
+  if (openKind !== 'downloads') return;
+  const head = '<div style="position:absolute;left:48px;top:48px">'+lab('DOWNLOADS')+'<div style="font-size:44px;font-weight:800;margin-top:12px">'+(!d?'SABnzbd nicht erreichbar':d.paused?'Angehalten · '+d.count+' in der Warteschlange':d.count?d.count+' aktiv · '+esc(d.speed)+'B/s':'Gerade lädt nichts')+'</div></div>';
+  const list = d ? d.items.map(i => '<div class="tile" style="flex:none;padding:18px 28px;display:flex;flex-direction:column;gap:10px"><div style="display:flex;justify-content:space-between;gap:20px;font-size:23px;font-weight:700"><span style="overflow:hidden;white-space:nowrap;text-overflow:ellipsis">'+esc(i.name)+'</span><span>'+i.pct+' %</span></div><div class="bar" style="height:12px"><div style="width:'+i.pct+'%;height:12px;background:'+B+'"></div></div><div class="muted" style="font-size:18px">'+esc(i.size)+' · noch '+esc(i.left)+' · '+esc(i.status)+'</div></div>').join('') : '';
+  $('detail').innerHTML = head + '<div style="position:absolute;left:48px;right:48px;top:172px;bottom:32px;overflow:hidden;display:flex;flex-direction:column;gap:14px">'+list+'</div>' + (d && KEY ? '<div id="sabbtn" data-do="'+(d.paused?'resume':'pause')+'" class="key" style="position:absolute;right:168px;top:48px;width:230px;height:88px;flex:none;font-size:26px">'+(d.paused?'▶ Weiter':'❚❚ Pause')+'</div>' : '') + '<div id="tlbtn" class="key" style="position:absolute;right:'+(d && KEY ? 414 : 168)+'px;top:48px;width:230px;height:88px;flex:none;font-size:26px">Verlauf</div>' + CLOSE;
+  if (d && d.count) idle = Date.now();
+  dlTimer = setTimeout(loadDownloads, 3000);
+}
+function openDownloads(){ openKind = 'downloads'; idle = Date.now(); $('detail').innerHTML = CLOSE; $('detail').classList.add('on'); loadDownloads(); }
+$('detail').addEventListener('click', async e => { const b = e.target.closest('#sabbtn'); if (!b || openKind !== 'downloads' || b.dataset.busy) return; b.dataset.busy = 1; idle = Date.now(); b.textContent = '…'; await act(b.dataset.do, ''); loadDownloads(); });
+$('stQ').addEventListener('click', e => { e.stopPropagation(); openDownloads(); });
+$('strip').firstElementChild.children[1].addEventListener('click', openDownloads);
+
+/* Night clock: only 23:00 to 07:00, after 5 minutes without a touch. Nothing happens by itself during the day. */
+const SEG = ['abcdef','bc','abged','abgcd','fgbc','afgcd','afgedc','abc','abcdefg','abcdfg'];
+const SEGP = { a:'12,0 88,0 100,6 88,18 12,18 0,6', g:'12,81 88,81 96,90 88,99 12,99 4,90', d:'12,162 88,162 100,174 88,180 12,180 0,174',
+  f:'0,11 18,23 18,77 9,85 0,77', b:'100,11 82,23 82,77 91,85 100,77', e:'0,103 9,95 18,103 18,157 0,169', c:'100,103 91,95 82,103 82,157 100,169' };
+function digit(n, x){ return '<g transform="translate('+x+' 0)">' + 'abcdefg'.split('').map(k => '<polygon points="'+SEGP[k]+'" fill="'+(SEG[n].includes(k) ? '#7fd6ff' : '#0c1319')+'"/>').join('') + '</g>'; }
+const DIG = ['M30 6C14 6 6 22 6 50s8 44 24 44 24-16 24-44S46 6 30 6z','M16 22 36 6v88','M8 26C10 12 20 6 30 6c13 0 22 8 22 20 0 22-32 40-44 68h46','M9 17C14 9 22 6 30 6c13 0 21 8 21 20s-9 20-24 20c15 0 26 9 26 24S42 94 30 94c-10 0-19-4-23-13','M42 94V6L5 68h52','M50 6H14l-4 42c5-6 12-9 21-9 15 0 24 11 24 27S45 94 30 94c-10 0-18-4-22-12','M48 10C24 8 8 30 8 62c0 20 9 32 23 32s23-11 23-27-9-25-22-25c-11 0-20 7-23 17','M6 6h48L24 94','M30 6C18 6 10 14 10 26s8 21 20 21 20-9 20-21S42 6 30 6zM30 47C16 47 7 57 7 71s9 23 23 23 23-9 23-23-9-24-23-24z','M12 90c24 2 40-20 40-52C52 18 43 6 29 6S6 17 6 33s9 25 22 25c11 0 20-7 23-17'];
+const dig = (n, x) => '<path transform="translate('+x+' 0)" d="'+DIG[n]+'"/>';
+function ambDraw(){
+  const n = new Date(), h = n.getHours(), m = n.getMinutes(), w = cur && cur.weather, al = (cur && cur.alerts) || [];
+  $('amb').innerHTML = (al.length ? '<div style="position:absolute;left:40px;right:40px;top:40px;text-align:center;font-size:24px;color:#ff5d5d;font-weight:700">⚠ '+esc(al.join(' · '))+'</div>' : '')
+    + '<svg viewBox="-6 -6 332 112" style="position:absolute;left:190px;top:190px;width:900px" fill="none" stroke="#fff" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round">'
+    + dig(Math.floor(h/10),0) + dig(h%10,72) + '<circle cx="160" cy="34" r="2.5" fill="#fff"/><circle cx="160" cy="66" r="2.5" fill="#fff"/>' + dig(Math.floor(m/10),188) + dig(m%10,260) + '</svg>'
+    + '<div style="position:absolute;left:0;right:0;top:540px;text-align:center;font-size:44px;color:#fff;font-weight:600">'+n.toLocaleDateString('de-DE',{weekday:'long',day:'numeric',month:'long'})+'</div>'
+    + (w ? '<div style="position:absolute;left:0;right:0;top:640px;display:flex;align-items:center;justify-content:center;gap:28px;color:#fff">'
+      + (w.code==null ? '' : '<div style="filter:grayscale(1) brightness(1.7)">'+wicon(w.code,130)+'</div>')
+      + '<div style="font-size:88px;font-weight:600">'+Math.round(w.temp)+'°</div><div style="font-size:30px;line-height:1.4">'+esc(w.text||'')+'<br><span style="opacity:.7">'+esc(w.place||'')+'</span></div></div>' : '');
+}
+function amb(){
+  const force = /#night/.test(location.hash), h = new Date().getHours(), s = (cur && cur.settings) || {nightFrom:23, nightTo:7, nightIdle:5}, on = $('amb').classList.contains('on'), a = s.nightFrom, z = s.nightTo, isNight = force || (a > z ? h >= a || h < z : h >= a && h < z);
+  if (standby) { if (on) ambDraw(); return; }
+  if (!isNight) { if (on) $('amb').classList.remove('on'); return; }
+  if (on) { ambDraw(); return; }
+  if ((force || Date.now()-idle > s.nightIdle*60000) && !(dock && dock.busy) && openKind !== 'unraid') { closeDetail(); $('shade').classList.remove('on'); $('amb').classList.add('on'); ambDraw(); }
+}
+setInterval(amb, 5000); if (/#night/.test(location.hash)) setTimeout(amb, 3000);
+$('amb').addEventListener('click', () => { $('amb').classList.remove('on'); idle = Date.now(); show(0); });
+setInterval(() => { if (page === 3 && !openKind) loadSoon(); }, 600000);
+if (/#p4/.test(location.hash)) setTimeout(() => show(3), 500);
+if (/#p5/.test(location.hash)) setTimeout(() => show(4), 500);
+if (/#dl/.test(location.hash)) setTimeout(openDownloads, 1500);
+/* Get: first tap asks, second tap downloads */
+async function fetchTitle(b){
+  idle = Date.now(); if (b.dataset.busy) return;
+  if (!b.dataset.armed) { b.dataset.armed = 1; b.style.fontSize = '24px'; b.textContent = b.dataset.tv === '1' ? 'Staffel 1 holen? Nochmal tippen' : 'Wirklich holen? Nochmal tippen';
+    setTimeout(() => { if (b.dataset.armed && !b.dataset.busy) { delete b.dataset.armed; b.style.fontSize = '30px'; b.textContent = '⬇ Holen'; } }, 5000); return; }
+  b.dataset.busy = 1; b.textContent = 'Wird angelegt …';
+  const ok = await act('get', b.dataset.get);
+  b.textContent = ok ? '✓ Wird gesucht und geladen' : 'Hat nicht geklappt'; if (!ok) b.style.background = R;
+}
+/* Start screen: tap the server name */
+const ic = d => '<svg width="72" height="72" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">'+(d[0]==='<' ? d : '<path d="'+d+'"/>')+'</svg>';
+const APPS = [
+  ['Suche','M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM15.5 15.5 21 21', () => openSearch()],
+  ['Verlauf','M12 7v5l3 2M4 12a8 8 0 1 0 2.5-5.8M4 4v4h4', () => openTimeline()],
+  ['Würfeln','<rect x="2.5" y="9" width="11.5" height="11.5" rx="3" transform="rotate(-10 8.25 14.75)"/><path d="M11.5 7.2l1-2.600a2.6 2.6 0 0 1 3.400-1.500l4.600 1.900a2.6 2.6 0 0 1 1.400 3.400l-1.900 4.600a2.6 2.6 0 0 1-2.800 1.600"/><path d="M6 13h.01M10.500 16.500h.01M15.500 7h.01M18.500 8.300h.01" stroke-width="2.4"/>', () => show(4)],
+  ['Demnächst','M4 6h16v14H4zM4 10h16M8 3v5M16 3v5', () => show(3)],
+  ['Neu','M4 5h16v14H4zM8 5v14M16 5v14M4 12h16', () => show(1)],
+  ['Plex','M8 5l11 7-11 7z', () => show(2)],
+  ['Downloads','M12 4v11M7 11l5 5 5-5M5 20h14', () => openDownloads()],
+  ['Speicher','M4 6c0-1.7 16-1.7 16 0v12c0 1.7-16 1.7-16 0zM4 6c0 1.7 16 1.7 16 0M4 12c0 1.7 16 1.7 16 0', () => openDetail('storage')],
+  ['System','M7 7h10v10H7zM10 3v4M14 3v4M10 17v4M14 17v4M3 10h4M3 14h4M17 10h4M17 14h4', () => openDetail('cpu')],
+  ['Wetter','M7 18h10a4 4 0 0 0 .5-8 6 6 0 0 0-11.5 1.5A3.3 3.3 0 0 0 7 18z', () => openDetail('weather')],
+  ['Docker','M4 11h3.4V7.8h3.4V11h3.4M7.4 11h3.4M10.8 7.8V4.6h3.4V11M10.8 7.8h3.4M4 11V7.8h3.4M2.5 11h15.2c.4-1.8 1.6-2.6 3.8-2.2-.3 1.7-1.3 2.6-2.8 2.8-1.2 4.4-4.4 6.9-8.8 6.9-4.6 0-7.4-2.7-7.4-7.5z', () => show(5)],
+  ['Einstellungen','M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1', () => openSettings()],
+];
+const page0 = (kind, title, label) => { openKind = kind; idle = Date.now(); $('detail').classList.add('on'); return '<div style="position:absolute;left:48px;top:40px">'+lab(label)+'<div style="font-size:40px;font-weight:800;margin-top:10px">'+title+'</div></div>'; };
+function openApps(){ $('detail').innerHTML = page0('apps','Was möchtest du?','START') + '<div style="position:absolute;left:48px;right:48px;top:150px;bottom:40px;display:grid;grid-template-columns:repeat(4,1fr);grid-template-rows:repeat(3,1fr);gap:20px">'
+  + APPS.map((a,i) => '<div class="app" data-appx="'+i+'">'+ic(a[1])+'<span>'+a[0]+'</span></div>').join('') + '</div>' + CLOSE; }
+
+/* History */
+const ago2 = d => { const m = Math.round((Date.now()-new Date(d))/60000); return m < 60 ? 'vor '+Math.max(m,0)+' Min' : m < 1440 ? 'vor '+Math.round(m/60)+' Std' : new Date(d).toLocaleDateString('de-DE',{day:'2-digit',month:'2-digit'}); };
+const EV = { downloadFolderImported:['✓','Importiert',G], grabbed:['↓','Geladen',B], downloadFailed:['✕','Fehlgeschlagen',R] };
+let tl = [], tlPage = 0;
+function drawTimeline(){
+  const PERP = 8, pages = Math.max(1, Math.ceil(tl.length/PERP)); tlPage = Math.min(Math.max(tlPage,0), pages-1);
+  $('detail').innerHTML = page0('timeline','Was ist passiert','VERLAUF') + '<div id="dlback" class="key" style="position:absolute;right:168px;top:28px;width:260px;height:88px;flex:none;font-size:26px">‹ Downloads</div><div style="position:absolute;left:48px;right:176px;top:146px;bottom:32px;display:flex;flex-direction:column;gap:10px">'
+    + tl.slice(tlPage*PERP, tlPage*PERP+PERP).map(x => { const e = EV[x.event]; return '<div class="row" data-tl="'+(x.id?x.app+':'+x.id:'')+'" style="flex:1"><div style="width:44px;height:44px;border-radius:22px;background:#222a36;display:flex;align-items:center;justify-content:center;font-size:24px;font-weight:800;color:'+e[2]+'">'+e[0]+'</div><div style="flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:23px;font-weight:700">'+esc(x.title)+'</div><div style="font-size:18px;color:'+e[2]+'">'+e[1]+'</div><div class="muted" style="font-size:18px;width:110px;text-align:right">'+ago2(x.date)+'</div></div>'; }).join('')
+    + '<div style="flex:1"></div>'.repeat(PERP - tl.slice(tlPage*PERP, tlPage*PERP+PERP).length) + '</div>'
+    + '<div data-tp="-1" class="key" style="position:absolute;right:48px;top:146px;width:104px;height:330px">▲</div><div data-tp="1" class="key" style="position:absolute;right:48px;bottom:32px;width:104px;height:330px">▼</div>' + CLOSE;
+}
+async function openTimeline(){ $('detail').innerHTML = page0('timeline','Lade …','VERLAUF') + CLOSE; let d; try { d = await (await fetch('/api/timeline',{cache:'no-store'})).json(); } catch (e) { d = {items:[]}; } if (openKind !== 'timeline') return; tl = d.items; tlPage = 0; drawTimeline(); }
+
+$('detail').addEventListener('click', e => {
+  if (openKind === 'downloads' && e.target.closest('#tlbtn')) { idle = Date.now(); page0('timeline','',''); openTimeline(); }
+  else if (openKind === 'timeline' && e.target.closest('#dlback')) { openDownloads(); }
+});
+/* Search with keyboard */
+let sq = '', sres = null, sTimer = null, sSeq = 0, sPage = 0;
+const KEYS = ['1234567890','QWERTZUIOPÜ','ASDFGHJKLÖÄ','YXCVBNM'];
+function drawSearch(){
+  const items = sres || [];
+  const res = !sres ? '<div class="muted" style="font-size:24px;margin:auto">'+(sq.length<2?'Tippe mindestens zwei Buchstaben':'Suche …')+'</div>' : !items.length ? '<div class="muted" style="font-size:24px;margin:auto">Nichts gefunden</div>'
+    : items.slice(sPage*6,sPage*6+6).map((x,i) => '<div data-hit="'+(sPage*6+i)+'" style="width:182px;flex:none;display:flex;flex-direction:column;gap:8px"><div style="position:relative;height:270px;border-radius:12px;overflow:hidden;background:#202733"><img alt="" src="'+(x.id?'/poster/'+(x.type==='movie'?'radarr':'sonarr')+'/'+x.id:esc(x.poster))+'" style="width:100%;height:100%;object-fit:cover"><div style="position:absolute;left:0;right:0;bottom:0;padding:8px;text-align:center;font-size:17px;font-weight:800;background:'+(x.have?'rgba(47,143,95,.95)':x.id?'rgba(245,197,66,.95)':'rgba(40,49,63,.95)')+';color:'+(!x.have&&x.id?'#171c24':'#fff')+'">'+(x.have?'✓ Vorhanden':x.id?'Wird gesucht':'Nicht vorhanden')+'</div></div><div style="font-size:17px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+esc(x.title)+'</div><div class="muted" style="font-size:15px">'+(x.year||'')+' · '+(x.type==='movie'?'Film':'Serie')+'</div></div>').join('');
+  $('sres').innerHTML = res; $('sbox').textContent = sq || ' ';
+  const n = Math.ceil(items.length/6); $('smore').style.display = n > 1 ? 'flex' : 'none'; $('smore').textContent = 'Mehr ▶ ' + (sPage+1) + '/' + n;
+}
+function openSearch(){ sq = ''; sres = null;
+  $('detail').innerHTML = page0('search','','SUCHE') + '<div id="sbox" style="position:absolute;left:48px;right:176px;top:70px;height:66px;border-radius:16px;background:#171c24;border:2px solid #35c5f4;display:flex;align-items:center;padding:0 24px;font-size:36px;font-weight:700;white-space:pre"></div><div id="smore" class="key" style="position:absolute;right:48px;top:506px;width:200px;height:52px;flex:none;font-size:22px;display:none;z-index:2"></div><div id="sres" style="position:absolute;left:48px;right:48px;top:160px;height:336px;display:flex;gap:18px;overflow:hidden"></div>'
+    + '<div style="position:absolute;left:32px;right:32px;bottom:24px;display:flex;flex-direction:column;gap:10px">'+KEYS.map((r,i) => '<div style="display:flex;gap:10px;padding:0 '+(i===3?60:0)+'px">'+r.split('').map(k => '<div class="key" data-k="'+k+'">'+k+'</div>').join('')+(i===3?'<div class="key" data-k="SPACE" style="flex:3">Leertaste</div><div class="key" data-k="DEL" style="flex:2">⌫</div>':'')+'</div>').join('')+'</div>' + CLOSE;
+  drawSearch(); }
+function typeKey(k){ idle = Date.now(); sq = k === 'DEL' ? sq.slice(0,-1) : (sq + (k === 'SPACE' ? ' ' : k)).slice(0,30); sres = null; sPage = 0; drawSearch(); clearTimeout(sTimer);
+  if (sq.trim().length < 2) return; const seq = ++sSeq;
+  sTimer = setTimeout(async () => { let d; try { d = await (await fetch('/api/search?q='+encodeURIComponent(sq),{cache:'no-store'})).json(); } catch (e) { d = {items:[]}; } if (seq === sSeq && openKind === 'search') { sres = d.items; drawSearch(); } }, 700); }
+
+/* Overview of a missing title; it is only fetched with the button */
+let lk = null, lkKey = '';
+const BACK = '<div id="sback" class="key" style="position:absolute;left:48px;bottom:32px;width:230px;height:84px;flex:none;font-size:28px;z-index:3">‹ Zurück</div>';
+function backToSearch(){ const q = sq, r = sres, pg = sPage; openSearch(); sq = q; sres = r; sPage = pg; drawSearch(); }
+function drawLookup(d){
+  const serie = d.kind === 'series', y = x => x ? new Date(x).getFullYear() : '';
+  const meta = serie ? [y(d.first) ? y(d.first) + (d.status === 'ended' ? ' – ' + y(d.last) : ' – läuft') : d.year, d.network, d.runtime ? d.runtime + ' Min' : ''] : [d.year, d.runtime ? Math.floor(d.runtime/60) + ' Std ' + (d.runtime%60) + ' Min' : '', d.studio];
+  const eps = serie ? d.seasons.reduce((s,x) => s + x.all, 0) : 0;
+  const chip = t => '<span style="padding:8px 18px;border-radius:12px;background:#222a36;font-size:20px;font-weight:700">'+esc(t)+'</span>';
+  let extra = '';
+  if (serie) extra = '<div style="font-size:26px;font-weight:800">' + d.seasons.length + (d.seasons.length === 1 ? ' Staffel' : ' Staffeln') + (eps ? ' · ' + eps + ' Folgen' : '') + '</div><div style="display:flex;flex-wrap:wrap;gap:10px;max-height:236px;overflow:hidden">'
+    + d.seasons.slice(0,18).map(s => '<div style="width:118px;height:72px;border-radius:12px;background:#1b212b;display:flex;flex-direction:column;align-items:center;justify-content:center"><div style="font-size:21px;font-weight:800">St. '+s.n+'</div><div class="muted" style="font-size:16px">'+(s.all ? s.all+' Folgen' : '–')+'</div></div>').join('') + '</div>';
+  else if (d.collection) extra = '<div class="muted" style="font-size:22px">Reihe: ' + esc(d.collection) + '</div>';
+  $('detail').innerHTML = (d.fanart ? '<div style="position:absolute;inset:0;background:url('+esc(d.fanart)+') center/cover;opacity:.14"></div>' : '')
+    + '<div style="position:absolute;left:48px;top:40px;width:448px;height:672px;border-radius:20px;overflow:hidden;background:#202733">' + (d.poster ? '<img alt="" src="'+esc(d.poster)+'" style="width:100%;height:100%;object-fit:cover">' : '') + '</div>'
+    + '<div style="position:absolute;left:540px;right:48px;top:52px;bottom:140px;display:flex;flex-direction:column;gap:18px;overflow:hidden">'
+    + '<div style="font-size:44px;font-weight:800;line-height:1.1;padding-right:90px">' + esc(d.title) + '</div>'
+    + '<div class="muted" style="font-size:22px">' + meta.filter(Boolean).map(esc).join(' · ') + (d.rating ? ' · ★ ' + (+d.rating).toFixed(1) : '') + '</div>'
+    + '<div style="display:flex;gap:10px;flex-wrap:wrap">' + (d.genres||[]).map(chip).join('') + '</div>'
+    + '<div style="font-size:22px;line-height:1.45;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:' + (serie ? 5 : 11) + ';overflow:hidden;flex:none">' + esc(d.overview || 'Keine Beschreibung vorhanden.') + '</div>' + extra + '</div>'
+    + BACK + '<div id="lget" class="key" style="position:absolute;right:48px;bottom:32px;width:560px;height:84px;flex:none;font-size:30px;background:' + (d.have ? '#2f8f5f' : KEY ? '#2f8f5f' : '#2b323e') + '">' + (d.have ? '✓ Schon in der Bibliothek' : KEY ? (serie ? '⬇ Staffel 1 holen' : '⬇ Holen') : 'Holen nur am Kassenmonitor') + '</div>' + CLOSE;
+}
+async function openLookup(key){
+  openKind = 'lookup'; idle = Date.now(); lkKey = key; lk = null; $('detail').classList.add('on');
+  $('detail').innerHTML = '<div class="muted" style="font-size:32px;padding-top:440px;text-align:center">Lädt …</div>' + BACK + CLOSE;
+  let d = null; try { d = await (await fetch('/api/lookup?key='+encodeURIComponent(key),{cache:'no-store'})).json(); } catch (e) {}
+  if (openKind !== 'lookup' || lkKey !== key) return;
+  if (d) { lk = d; drawLookup(d); } else $('detail').innerHTML = '<div class="muted" style="font-size:32px;padding-top:440px;text-align:center">Gerade nicht erreichbar</div>' + BACK + CLOSE;
+}
+$('detail').addEventListener('click', async e => {
+  if (openKind !== 'lookup') return; idle = Date.now();
+  if (e.target.closest('#sback')) { e.stopImmediatePropagation(); backToSearch(); return; }
+  const b = e.target.closest('#lget'); if (!b || !KEY || !lk || lk.have || b.dataset.armed === '2') return;
+  if (!b.dataset.armed) { b.dataset.armed = '1'; b.textContent = 'Zum Bestätigen nochmal tippen'; b.style.background = '#e5484d'; return; }
+  b.dataset.armed = '2'; b.textContent = '…'; const key = lkKey; const ok = await act('get', key);
+  b.textContent = ok ? '✓ Wird geladen' : 'Fehler'; b.style.background = ok ? '#2f8f5f' : '#e5484d';
+  if (ok) { lk.have = true; if (sres) sres.forEach(x => { if (x.key === key) b.dataset.done = '1'; }); }
+});
+/* Settings */
+const SETS = [['nightFrom','Nachtuhr ab','Uhr',1],['nightTo','Nachtuhr bis','Uhr',1],['nightIdle','Nachtuhr nach Ruhe von','Min',1],['cacheWarn','Warnung: Cache belegt ab','%',5],['diskWarn','Warnung: Platte heiß ab','°C',1],['cpuWarn','Warnung: CPU heiß ab','°C',5]];
+function openSettings(){ const s = (cur && cur.settings) || {};
+  $('detail').innerHTML = page0('settings', KEY ? 'Einstellungen' : 'Einstellungen (nur am Kassenmonitor änderbar)', 'SYSTEM') + '<div style="position:absolute;left:48px;right:48px;top:150px;display:flex;flex-direction:column;gap:14px">'
+    + SETS.map(([k,n,u,st]) => '<div class="row" style="height:98px;padding:0 24px"><div style="flex:1;font-size:27px;font-weight:700">'+n+'</div><div class="step" data-set="'+k+'" data-v="'+(s[k]-st)+'">−</div><div style="width:150px;text-align:center;font-size:32px;font-weight:800">'+s[k]+' '+u+'</div><div class="step" data-set="'+k+'" data-v="'+(s[k]+st)+'">+</div></div>').join('') + '</div>' + CLOSE; }
+
+$('detail').addEventListener('click', async e => { const q = s => e.target.closest(s); idle = Date.now();
+  const a = q('[data-appx]'); if (a) { const run = APPS[+a.dataset.appx][2]; closeDetail(); run(); return; }
+  if (openKind === 'timeline') { const t = q('[data-tp]'); if (t) { tlPage += +t.dataset.tp; drawTimeline(); return; } const r = q('[data-tl]'); if (r && r.dataset.tl) { const [app,id] = r.dataset.tl.split(':'); openDetail(app==='radarr'?'movie':'series', +id); } return; }
+  if (openKind === 'settings') { const b = q('[data-set]'); if (b && KEY) { const ok = await act('set', b.dataset.set+'='+b.dataset.v); if (ok) { const k = b.dataset.set; cur.settings[k] = +b.dataset.v; openSettings(); setTimeout(load, 1500); } } return; }
+  if (openKind === 'search') { if (q('#smore')) { sPage = (sPage+1) % Math.ceil(sres.length/6); drawSearch(); return; } const h = q('[data-hit]'); if (!h) return; const x = sres[+h.dataset.hit];
+    if (x.id) openDetail(x.type, x.id); else openLookup(x.key); }
+});
+$('detail').addEventListener('pointerdown', e => { const k = e.target.closest('[data-k]'); if (k && openKind === 'search') { e.preventDefault(); typeKey(k.dataset.k); } });
+/* The server name opens the start screen, the rest of the line still opens the Unraid view */
+$('dot').nextElementSibling.addEventListener('click', e => { e.stopPropagation(); openApps(); });
+$('dot').addEventListener('click', e => { e.stopPropagation(); openApps(); });
+if (/#apps/.test(location.hash)) setTimeout(openApps, 2000);
+if (/#tl/.test(location.hash)) setTimeout(openTimeline, 2000);
+if (/#set/.test(location.hash)) setTimeout(openSettings, 2500);
+const lm = location.hash.match(/#look=([a-z]+:\d+)/); if (lm) setTimeout(() => openLookup(lm[1]), 2500);
+if (/#search/.test(location.hash)) setTimeout(() => { openSearch(); 'HARRY'.split('').forEach(typeKey); }, 2000);
+let last = 0;
+async function load(){
+  try {
+    const d = await (await fetch('/api/data',{cache:'no-store'})).json(); last = Date.now(); cur = d;
+    const m = d.movie; if (m) { $('mTitle').textContent = m.title; $('mYear').textContent = m.year||''; $('mQuality').textContent = m.quality+codec(m.codec); $('mAgo').textContent = ago(m.date);
+      const u = '/poster/radarr/'+m.id; if ($('mPoster').dataset.u !== u) { $('mPoster').dataset.u = u; $('mPoster').src = u; } }
+    const s = d.show; if (s) { $('sTitle').textContent = s.title; $('sCode').textContent = 'S'+pad(s.season)+'E'+pad(s.episode); $('sEp').textContent = s.episodeTitle; $('sQuality').textContent = s.quality+codec(s.codec); $('sAgo').textContent = ago(s.date);
+      const u = '/poster/sonarr/'+s.id; if ($('sPoster').dataset.u !== u) { $('sPoster').dataset.u = u; $('sPoster').src = u; } }
+    const sy = d.system, q = d.queues || {};
+    const open = (q.radarr||0)+(q.sonarr||0)+(q.sab||0), warn = (d.health||[]).length;
+    const un = d.unraid || {}; $('sub').innerHTML = 'Unraid ' + esc(un.installed || '') + (un.newer && un.newer.length ? ' <span style="color:'+Y+'">· Update '+esc(un.latest)+'</span>' : '');
+    const du = /#upd/.test(location.hash) ? ['Test'] : (d.dockerUpdates || []); $('upd').style.display = du.length ? 'flex' : 'none'; $('upd').textContent = du.length === 1 ? '1 Update' : du.length + ' Updates';
+    const al = /#warn/.test(location.hash) ? ['Test: Cache fast voll: 91 % belegt, 11 GB frei'] : (d.alerts || []); $('root').classList.toggle('warn', al.length > 0); $('alert').textContent = al.length ? '⚠  ' + al.join('  ·  ') : '';
+    $('dot').style.background = (!sy || al.length) ? R : warn ? Y : G;
+    if (sy) {
+      const st = sy.storage||{}; if (st.total) { const pct = Math.round((st.used||st.total-st.free)/st.total*100);
+        $('stFree').textContent = (st.free/1e12).toFixed(1).replace('.',',')+' TB'; $('stBar').style.width = pct+'%'; $('stBar').style.background = lvl(pct,70,90);
+        $('stUsed').textContent = ((st.used||st.total-st.free)/1e12).toFixed(0)+' von '+(st.total/1e12).toFixed(0)+' TB belegt ('+pct+' %)'; }
+      $('stQ').textContent = 'Downloads: ' + (q.sab ? q.sab+' aktiv' : 'keine aktiv') + (open-(q.sab||0) ? ' · '+(open-(q.sab||0))+' Importe offen' : '');
+      const r = sy.ram||{}, rp = r.total ? Math.round(r.used/r.total*100) : 0, f = n => (n/1024).toFixed(1).replace('.',',');
+      $('sys').innerHTML = '<div class="label">SYSTEM</div>' +
+        stat('CPU', (sy.cpu??'–')+' %', sy.cpu||0, lvl(sy.cpu||0,65,85)) +
+        stat('RAM', f(r.used||0)+' / '+f(r.total||0)+' GB', rp, lvl(rp,70,90)) +
+        stat('CPU-Temp.', (sy.cpuTemp??'–')+' °C', sy.cpuTemp||0, lvl(sy.cpuTemp||0,60,75)) +
+        stat('Platten max.', (sy.hddMax??'–')+' °C', sy.hddMax||0, lvl(sy.hddMax||0,45,55)) +
+        stat('Lüfter', (sy.fan??'–')+' U/min', Math.min(100,(sy.fan||0)/50), B);
+    }
+    const w = d.weather;
+    if (!w) { $('wLabel').textContent = 'WETTER'; $('wTemp').textContent = '–'; $('wText').textContent = 'Ort fehlt'; $('wDetail').textContent = 'Datei weather.txt anlegen'; $('wDays').innerHTML = ''; }
+    else if (w.error) { $('wTemp').textContent = '–'; $('wText').textContent = w.error; $('wDetail').textContent = ''; $('wDays').innerHTML = ''; }
+    else { $('wLabel').textContent = 'WETTER · '+w.place.toUpperCase(); $('wIcon').innerHTML = w.code==null ? '' : wicon(w.code, 92); $('wTemp').textContent = w.temp+'°'; $('wText').textContent = w.text;
+      $('wDetail').textContent = 'Gefühlt '+w.feels+'° · Wind '+w.wind+' km/h';
+      $('wDays').innerHTML = w.days.map(x => '<div style="flex:1;background:#202733;border-radius:12px;padding:12px 8px;min-width:0;display:flex;flex-direction:column;gap:2px"><div style="display:flex;justify-content:space-between;align-items:center;height:34px"><div class="muted" style="font-size:18px">'+new Date(x.date+'T12:00').toLocaleDateString('de-DE',{weekday:'short'})+'</div>'+((w.week||[]).filter(z=>z.date===x.date).map(z=>wicon(z.code,38))[0]||'')+'</div><div style="font-size:22px;font-weight:700;white-space:nowrap">'+x.max+'° / '+x.min+'°</div><div style="font-size:15px;white-space:nowrap;color:#7fd0f0">'+(x.rain>=20?'Regen '+x.rain+' %':'trocken')+'</div></div>').join(''); }
+    renderStage(d.plex, d.recent); renderRecent(d.recent); renderStrip(d.health, d.downloads);
+  } catch (e) {}
+  $('stale').style.display = Date.now()-last > 120000 ? 'block' : 'none';
+}
+if (/^#p[23]$/.test(location.hash)) show(+location.hash[2]-1);
+load(); setInterval(load, 15000);
+</script>
+</body>
+</html>
