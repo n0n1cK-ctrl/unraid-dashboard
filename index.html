@@ -566,7 +566,7 @@ function renderDocker(){
       + '<div class="c5">'+key('update',x,'up',KEY&&!dock.busy&&x.can)+(x.running?key('stop',x,'stop',free):key('start',x,'play',free))+key('restart',x,'restart',free&&x.running)+'</div></div>'; }).join('')
     + '<div class="dtr" style="border:0"></div>'.repeat(PER - it.slice(dPage*PER, dPage*PER+PER).length);
   const foot = '<div style="flex:none;display:flex;gap:14px;align-items:center;height:60px">'
-    + (dock.busy ? '<div style="font-size:22px;font-weight:700;color:'+Y+'">'+(dock.job==='check'?'Suche nach Updates …':'Aktualisierung läuft …')+'</div>'
+    + (dock.busy ? '<div style="font-size:22px;font-weight:700;color:'+Y+'">'+(dock.job==='check'?'Suche nach Updates …':dock.job==='trim'?'TRIM läuft …':'Aktualisierung läuft …')+'</div>'
        : !KEY ? '' : '<button class="ubtn dbig" data-do="check" data-n="">Auf Updates prüfen</button>'+(can?'<button class="ubtn dbig'+(armed==='updateall|'?' armed':' go')+'" data-do="updateall" data-n="">'+(armed==='updateall|'?'Wirklich? Nochmal tippen':'Alle aktualisieren')+'</button>':''))
     + '<div style="flex:1"></div><button class="ubtn dbig" data-nav="-1"'+(dPage>0?'':' disabled')+'>▲</button><div style="font-size:20px;width:70px;text-align:center">'+(dPage+1)+' / '+pages+'</div><button class="ubtn dbig" data-nav="1"'+(dPage<pages-1?'':' disabled')+'>▼</button></div>';
   const html = '<div class="utitle" style="flex:none;display:flex;justify-content:space-between"><span>Docker-Container</span><span style="letter-spacing:0;text-transform:none;font-weight:400">'+run+' von '+it.length+' gestartet · '+(ups?ups+(ups===1?' Update':' Updates'):'alles aktuell')+'</span></div>'
