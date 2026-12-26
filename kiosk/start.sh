@@ -1,8 +1,20 @@
 #!/bin/sh
-# A single X server and a full screen browser. If one ends, the container ends.
+# A single X server and one browser in full screen. If one of them exits, the container exits.
 URL="${URL:-http://SERVER-IP:8090}"
 until curl -sf -m 3 "$URL/health" >/dev/null; do sleep 5; done
-# The server reports the eGalax POS monitor as a touchpad. Treat it as a touchscreen in this container only.
+# After a power cut or reboot, screen and touch are often not ready yet: wait up to 3 minutes for them.
+bereit() {
+  grep -qx connected /sys/class/drm/card*-HDMI*/status 2>/dev/null || return 1
+  for e in /sys/class/input/event*; do
+    grep -qi egalax "$e/device/name" 2>/dev/null || continue
+    grep -q "^E:ID_INPUT" "/run/udev-host/data/c$(cat "$e/dev")" 2>/dev/null && return 0
+  done
+  return 1
+}
+i=0; until bereit; do i=$((i+1)); [ $i -ge 90 ] && { echo "Bildschirm/Touch nach 3 Minuten nicht bereit, starte trotzdem"; break; }; sleep 2; done
+[ $i -gt 0 ] && sleep 5
+echo "Start nach $i Warterunden"
+# The server reports the eGalax cash register monitor as a touchpad. Treat it as a touchscreen in this container only.
 if [ -d /run/udev-host ]; then
   rm -rf /run/udev; cp -a /run/udev-host /run/udev
   for e in /sys/class/input/event*; do

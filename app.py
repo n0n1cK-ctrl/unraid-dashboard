@@ -1,5 +1,5 @@
-"""Server dashboard for a mini display: serves index.html and /api/data (standard library only)."""
-import hmac, html, http.client, io, json, os, random, re, socket, tarfile, threading, time, urllib.parse, urllib.request
+"""Server dashboard for a small display: serves index.html and /api/data (standard library only)."""
+import hmac, html, http.client, io, json, os, random, re, socket, tarfile, threading, time, urllib.error, urllib.parse, urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -118,7 +118,9 @@ def plex():
 
 def downloads():
     q = jget('%s/api?apikey=%s&output=json&mode=queue' % SAB)['queue']
-    return {'speed': q.get('speed', ''), 'items': [{'name': i.get('filename', '')[:70], 'pct': int(float(i.get('percentage') or 0)), 'left': i.get('timeleft', '')}
+    try: today = int(jget('%s/api?apikey=%s&output=json&mode=server_stats' % SAB).get('day') or 0)
+    except Exception: today = None
+    return {'paused': bool(q.get('paused')), 'left': q.get('timeleft', ''), 'today': today, 'speed': q.get('speed', ''), 'items': [{'name': i.get('filename', '')[:70], 'pct': int(float(i.get('percentage') or 0)), 'left': i.get('timeleft', '')}
                                                     for i in q.get('slots', [])[:3]], 'count': int(q.get('noofslots') or 0)}
 
 WMO = {0: 'Klar', 1: 'Überwiegend klar', 2: 'Leicht bewölkt', 3: 'Bedeckt', 45: 'Nebel', 48: 'Reifnebel', 51: 'Leichter Niesel', 53: 'Niesel',
@@ -134,7 +136,7 @@ def weather():
     g = json.loads(geo.read_text()) if geo.is_file() else {}
     parts = [p.strip() for p in place.split(',')]
     if len(parts) >= 2 and all(p.replace('.', '', 1).replace('-', '', 1).isdigit() for p in parts[:2]):
-        g = {'place': place, 'lat': float(parts[0]), 'lon': float(parts[1]), 'name': parts[2] if len(parts) > 2 else place}  # "latitude,longitude,name"
+        g = {'place': place, 'lat': float(parts[0]), 'lon': float(parts[1]), 'name': parts[2] if len(parts) > 2 else place}  # "Latitude,Longitude,Name"
     elif g.get('place') != place:
         r = jget('https://geocoding-api.open-meteo.com/v1/search?count=1&language=de&name=' + urllib.parse.quote(place))
         if not r.get('results'): return {'error': 'Ort nicht gefunden'}
@@ -155,7 +157,7 @@ def weather():
             'hours': [{'t': w['hourly']['time'][i][-5:], 'temp': round(w['hourly']['temperature_2m'][i]), 'rain': w['hourly']['precipitation_probability'][i] or 0} for i in range(len(w['hourly']['time']))],
             'week': [{'date': d['time'][i], 'max': round(d['temperature_2m_max'][i]), 'min': round(d['temperature_2m_min'][i]), 'rain': d['precipitation_probability_max'][i] or 0, 'code': d['weather_code'][i]} for i in range(len(d['time']))]}
 
-# Warnings for page 1: cache full, heat, stopped containers
+# Warnings for page 1: cache full, heat, containers that went down
 CACHE_WARN, DISK_WARN, CPU_WARN = 85, 48, 90
 hot = {'cpu': 0}
 
@@ -227,7 +229,7 @@ def refresh():
         except Exception as e: d[k] = None; d.setdefault('errors', []).append('%s: %s' % (k, type(e).__name__))
     if time.time() - state['wtime'] > 900:
         try: state['weather'] = weather(); state['wtime'] = time.time()
-        except Exception: state['wtime'] = time.time() - 600  # retry after 5 minutes
+        except Exception: state['wtime'] = time.time() - 600  # try again after 5 minutes
     d['weather'] = state['weather']
     with lock: state['data'] = d
 
@@ -261,7 +263,7 @@ def credit_cast(call, ident):
     except Exception: return []
 
 def tv_cast(tvdb):
-    """Sonarr has no cast data: taken from TVmaze."""
+    """Sonarr has no cast information: taken from TVmaze."""
     try:
         ua = {'User-Agent': 'dashboard/1.0'}
         show = jget('https://api.tvmaze.com/lookup/shows?thetvdb=%d' % int(tvdb), ua)
@@ -294,17 +296,28 @@ def series_detail(ident):
             'rating': (s.get('ratings') or {}).get('value'), 'overview': s.get('overview', ''), 'seasons': seasons,
             'files': st.get('episodeFileCount', 0), 'size': st.get('sizeOnDisk', 0), 'cast': tv_cast(s.get('tvdbId') or 0)}
 
+def video_hevc():
+    # All videos: movies (Radarr) and episodes (Sonarr); (total, of which HEVC)
+    is_h = lambda f: any(c in (((f or {}).get('mediaInfo') or {}).get('videoCodec') or '').lower() for c in ('265', 'hevc'))
+    files = [m.get('movieFile') for m in arr('radarr', '/movie') if m.get('hasFile')]
+    for s in arr('sonarr', '/series'):
+        if (s.get('statistics') or {}).get('episodeFileCount'):
+            files += arr('sonarr', '/episodefile?seriesId=%d' % s['id'])
+    return len(files), sum(1 for f in files if is_h(f))
+
 def storage_detail():
     movies = arr('radarr', '/movie'); series = arr('sonarr', '/series')
     have = [m for m in movies if m.get('hasFile')]
     hevc = [m for m in have if any(c in ((m.get('movieFile') or {}).get('mediaInfo') or {}).get('videoCodec', '').lower() for c in ('265', 'hevc'))]
+    nv, nvh = cached('videohevc', 3600, video_hevc)
     s = jget(STATUS_URL); st = s.get('storage') or {}
     disks = [v for _, v in sorted((s.get('hdds') or {}).items())]
-    v = os.statvfs(DATA)  # /data is in appdata and therefore on the NVMe cache
+    v = os.statvfs(DATA)  # /data lives in appdata and therefore on the NVMe cache
     return {'free': st.get('free_bytes'), 'total': st.get('total_bytes'), 'used': st.get('used_bytes'),
             'movies': sum(m.get('sizeOnDisk') or 0 for m in movies), 'series': sum((x.get('statistics') or {}).get('sizeOnDisk', 0) for x in series),
             'nMovies': len(have), 'nHevc': len(hevc), 'nSeries': len(series),
             'nEpisodes': sum((x.get('statistics') or {}).get('episodeFileCount', 0) for x in series),
+            'nVideos': nv, 'nVideoHevc': nvh,
             'disks': disks, 'cacheFree': v.f_bavail * v.f_frsize, 'cacheTotal': v.f_blocks * v.f_frsize}
 
 def fanart(kind, ident):
@@ -411,9 +424,9 @@ def cpu_detail():
     return {'gpu': gpu, 'model': model, 'total': hist[-1][0] if hist else 0, 'temp': package, 'cores': cores,
             'load': read('/proc/loadavg').split()[:3], 'uptime': int(float(read('/proc/uptime', '0').split()[0]))}
 
-# ---- Docker list and power (only with the kiosk's key) ----
+# ---- Docker list and power (only with the key of the attached display) ----
 ACTION_KEY = E('ACTION_KEY', '')
-SELF = {'Claude-Maintenance', 'dashboard', 'dashboard-kiosk'}  # never updated from here
+SELF = {'Claude-Maintenance', 'dashboard', 'dashboard-kiosk'}  # are never updated from here
 HELPER = 'dashboard-action'
 
 class UnixHTTP(http.client.HTTPConnection):
@@ -429,7 +442,7 @@ def dk(method, path, body=None):
     finally: c.close()
 
 def host_files(source):
-    """Reads a file/folder from the server through a helper container that is never started."""
+    """Reads a file or folder from the server through a helper container that is never started."""
     st, b = dk('POST', '/containers/create', {'Image': 'dashboard:latest', 'Labels': {'dashboard.helper': '1'},
                'HostConfig': {'NetworkMode': 'none', 'Mounts': [{'Type': 'bind', 'Source': source, 'Target': '/x', 'ReadOnly': True}]}})
     if st != 201: return {}
@@ -462,6 +475,7 @@ def docker_list():
     st, b = dk('GET', '/containers/json?all=1')
     status = cached('updates', 60, update_status)
     now = busy(); out = []
+    auto = cached('autostart', 60, lambda: {l.split()[0] for f in host_files('/var/lib/docker/unraid-autostart').values() for l in f.decode('utf-8', 'replace').splitlines() if l.strip()})
     if lastjob['name'] and not now: cache.pop('updates', None)
     lastjob['name'] = now
     for c in json.loads(b):
@@ -472,7 +486,14 @@ def docker_list():
         u = status.get(ref) or status.get(ref.replace('docker.io/', '')) or {}
         update = u.get('status') == 'false'
         short = 'eigenes Abbild' if image.startswith('sha256') or '/' not in image else image.split(':')[0].replace('ghcr.io/', '').replace('lscr.io/', '')
-        out.append({'name': name, 'image': short, 'running': c['State'] == 'running', 'update': update, 'current': u.get('status') == 'true',
+        net = (c.get('HostConfig') or {}).get('NetworkMode', '')
+        net = 'Netz von ' + 'anderem Container' if net.startswith('container:') else net
+        ports = sorted({p['PublicPort'] for p in c.get('Ports') or [] if p.get('PublicPort')})
+        since = c.get('Status', '') if c['State'] == 'running' else ''
+        for en, de in (('About an hour', '1 Std'), ('About a minute', '1 Min'), ('Less than a second', '1 Sek'), (' hours', ' Std'), (' hour', ' Std'), (' minutes', ' Min'), (' minute', ' Min'), (' seconds', ' Sek'),
+                       (' days', ' Tagen'), (' day', ' Tag'), (' weeks', ' Wochen'), (' week', ' Woche'), (' months', ' Monaten'), (' month', ' Monat'), ('(healthy)', ''), ('(unhealthy)', '· fehlerhaft'), ('Up ', 'seit ')):
+            since = since.replace(en, de)
+        out.append({'net': net, 'ports': ports[:3], 'since': since.strip(), 'auto': name in auto, 'name': name, 'image': short, 'running': c['State'] == 'running', 'update': update, 'current': u.get('status') == 'true',
                     'can': update and name not in SELF, 'self': name in SELF, 'busy': bool(now) and (now == name or (now == '*' and update and name not in SELF))})
     out.sort(key=lambda x: (not x['update'], not x['running'], x['name'].lower()))
     return {'items': out, 'busy': bool(now), 'job': now}
@@ -482,7 +503,7 @@ def icon(name):
     return files.get(name + '-icon.png')
 
 def on_host(target, *cmd):
-    """Runs a command directly on the server (one job at a time)."""
+    """Runs a command directly on the server (only one job at a time)."""
     if busy(): return False
     dk('DELETE', '/containers/%s' % HELPER)
     st, b = dk('POST', '/containers/create?name=' + HELPER, {'Image': 'dashboard:latest', 'Labels': {'dashboard.helper': '1', 'dashboard.target': target},
@@ -514,7 +535,7 @@ def os_job():
     lines = [''.join(c for c in l if c.isprintable())[-110:] for l in raw.decode('utf-8', 'replace').replace('\r', '\n').split('\n')]
     return {'state': 'running' if s['Running'] else 'done' if s['ExitCode'] == 0 else 'failed', 'log': [l for l in lines if l.strip()][-3:]}
 
-# "Get": add a suggestion to Radarr/Sonarr and search for it. Only entries from the own suggestion list.
+# "Get": add the suggestion to Radarr/Sonarr and search. Only entries from our own suggestion list.
 def post_arr(app, path, body):
     base, key = E(app.upper() + '_URL', '').rstrip('/'), E(app.upper() + '_KEY', '')
     req = urllib.request.Request(base + '/api/v3' + path, data=json.dumps(body).encode(), headers={'X-Api-Key': key, 'Content-Type': 'application/json'})
@@ -523,7 +544,7 @@ def post_arr(app, path, body):
 MISSING = {'radarr': 'MissingMoviesSearch', 'sonarr': 'MissingEpisodeSearch'}
 
 def search_missing(which):
-    """Triggers the search for all monitored missing titles in the app."""
+    """Triggers a search for all monitored missing titles in the app."""
     apps = list(MISSING) if which == 'all' else [which] if which in MISSING else []
     done = 0
     for app in apps:
@@ -580,8 +601,8 @@ def fetch_title(key):
     return ok
 
 # Settings, search, history
-DEFAULTS = {'nightFrom': 23, 'nightTo': 7, 'nightIdle': 5, 'cacheWarn': 85, 'diskWarn': 48, 'cpuWarn': 90}
-LIMITS = {'nightFrom': (0, 23), 'nightTo': (0, 23), 'nightIdle': (1, 60), 'cacheWarn': (50, 99), 'diskWarn': (35, 65), 'cpuWarn': (60, 100)}
+DEFAULTS = {'nightFrom': 23, 'nightTo': 7, 'nightIdle': 5, 'cacheWarn': 85, 'diskWarn': 48, 'cpuWarn': 90, 'dark': 0, 'bright': 100, 'restArt': 1}
+LIMITS = {'nightFrom': (0, 23), 'nightTo': (0, 23), 'nightIdle': (1, 60), 'cacheWarn': (50, 99), 'diskWarn': (35, 65), 'cpuWarn': (60, 100), 'dark': (0, 1), 'bright': (40, 100), 'restArt': (0, 1)}
 
 def settings():
     try: saved = json.loads((DATA / 'settings.json').read_text())
@@ -593,6 +614,8 @@ def set_setting(spec):
     if key not in LIMITS or not value.lstrip('-').isdigit(): return False
     s = settings(); lo, hi = LIMITS[key]; s[key] = max(lo, min(hi, int(value)))
     (DATA / 'settings.json').write_text(json.dumps(s))
+    with lock:
+        if state.get('data'): state['data']['settings'] = settings()
     return True
 
 def search(q):
@@ -666,6 +689,10 @@ def timeline():
     return {'items': res[:40]}
 
 def action(what, name):
+    if what == 'rescan': return rescan()
+    if what == 'indexers': return test_indexers()
+    if what == 'trim': return trim()
+    if what == 'trimplan': return trim_plan(name)
     if what == 'log':
         print(time.strftime('%F %T'), 'touch', str(name)[:80], flush=True); return True
     if what == 'shutdown': return on_host('shutdown', '/usr/local/sbin/powerdown')
@@ -687,7 +714,7 @@ def action(what, name):
         return on_host('*' if what == 'updateall' else name, UPDATE, '*'.join(names))
     return False
 
-# Coming soon, random movie, downloads
+# Upcoming, random movie, downloads
 def calendar():
     now = time.time(); day = lambda o: time.strftime('%Y-%m-%d', time.gmtime(now + o * 86400))
     q = '/calendar?start=%s&end=%s' % (day(0), day(21))
@@ -719,11 +746,11 @@ def downloads_full():
     return {'paused': bool(q.get('paused')), 'speed': q.get('speed', ''), 'left': q.get('timeleft', ''), 'count': int(q.get('noofslots') or 0), 'status': q.get('status', ''),
             'items': [{'name': i.get('filename', '')[:80], 'pct': int(float(i.get('percentage') or 0)), 'left': i.get('timeleft', ''), 'size': i.get('size', ''), 'status': i.get('status', '')} for i in q.get('slots', [])[:6]]}
 
-# Suggestions for titles still missing: movies from Radarr's discover list, series from TVmaze
+# Suggestions for missing titles: movies from Radarr's discover list, series from TVmaze
 TVG = {'action': ('Action', 'Adventure'), 'comedy': ('Comedy',), 'family': ('Family', 'Children', 'Anime'), 'horror': ('Horror',), 'thriller': ('Thriller', 'Crime'), 'scifi': ('Science-Fiction', 'Fantasy')}
 
 def taste():
-    """How often each genre occurs in the own collection (0..1)."""
+    """How often each genre appears in your own collection (0..1)."""
     c = {}
     for x in [m for m in arr('radarr', '/movie') if m.get('hasFile')] + arr('sonarr', '/series'):
         for g in x.get('genres') or []:
@@ -791,6 +818,320 @@ def warm():
     for k in ('movie', 'tv'):
         try: discover(k, '', False, '')
         except Exception: pass
+    while True:  # refresh the HEVC share in the background so the storage view is ready at once
+        try: cache['videohevc'] = (time.time(), video_hevc())
+        except Exception: pass
+        time.sleep(3000)
+
+# Control centre and statistics
+WORK = E('HEVC_DIR', '/mnt/user/appdata/claude-maintenance/work/hevc')
+APPS = (('Radarr', 'RADARR', 'v3'), ('Sonarr', 'SONARR', 'v3'), ('Lidarr', 'LIDARR', 'v1'),
+        ('Prowlarr', 'PROWLARR', 'v1'), ('Chaptarr', 'CHAPTARR', 'v1'))
+
+def app_get(env, ver, path, timeout=15):
+    base, key = E(env + '_URL', '').rstrip('/'), E(env + '_KEY', '')
+    return jget('%s/api/%s%s' % (base, ver, path), {'X-Api-Key': key}, timeout)
+
+def app_post(env, ver, path, body=None, timeout=60):
+    base, key = E(env + '_URL', '').rstrip('/'), E(env + '_KEY', '')
+    req = urllib.request.Request('%s/api/%s%s' % (base, ver, path), data=json.dumps(body or {}).encode(), headers={'X-Api-Key': key, 'Content-Type': 'application/json'})
+    with urllib.request.urlopen(req, timeout=timeout) as r: return r.status < 300
+
+def services():
+    with lock: h = state['data'].get('health')
+    out = []
+    for name, _, _ in APPS:
+        m = [x for x in (h or []) if x['app'] == name]
+        level = 'unknown' if h is None else 'ok' if not m else 'error' if any(x['type'] == 'error' for x in m) else 'warning'
+        out.append({'name': name, 'level': level, 'msg': m[0]['message'][:160] if m else ''})
+    for name, fn in (('SABnzbd', downloads), ('Plex', plex)):
+        try: ok = fn() is not None
+        except Exception: ok = False
+        out.append({'name': name, 'level': 'ok' if ok else 'error', 'msg': '' if ok else 'nicht erreichbar'})
+    return out
+
+def stuck():
+    items, hidden = [], 0
+    for name, env, ver in APPS[:4]:
+        try: q = app_get(env, ver, '/queue?pageSize=100&includeMovie=true&includeSeries=true&includeArtist=true')['records']
+        except Exception: continue
+        for r in q:
+            if r.get('trackedDownloadState') not in ('importBlocked', 'importFailed', 'importPending') and r.get('trackedDownloadStatus') not in ('warning', 'error'): continue
+            t = (r.get('movie') or r.get('series') or {}).get('title') or (r.get('artist') or {}).get('artistName') or r.get('title', '')
+            why = [m for s in r.get('statusMessages') or [] for m in s.get('messages') or []]
+            items.append({'app': name, 'title': str(t)[:60], 'why': str(why[0] if why else r.get('errorMessage') or r.get('status', ''))[:140]})
+    return {'items': items[:5], 'count': len(items), 'hidden': hidden}
+
+def host_text(path):
+    f = host_files(path)
+    return next(iter(f.values())).decode('utf-8', 'replace') if f else ''
+
+def hevc_job():
+    st, b = dk('GET', '/containers/HEVC-Convert/json')
+    running = st == 200 and json.loads(b)['State']['Running']
+    done, saved = 0, 0
+    for line in host_text(WORK + '/done.tsv').splitlines():
+        p = line.split('\t')
+        if len(p) > 2 and p[1].isdigit() and p[2].isdigit(): done += 1; saved += max(0, int(p[1]) - int(p[2]))
+    queue = len([x for x in host_text(WORK + '/queue.txt').splitlines() if x.strip()])
+    log = host_text(WORK + '/convert.log').splitlines()
+    last = next((x for x in reversed(log) if re.match(r'\d{4}-\d\d-\d\d \d\d:\d\d:\d\d (START|OK|FEHL|VERWORFEN)', x)), '')
+    current = ''
+    if last:
+        word = last.split()[2]; title = last.rsplit('/', 1)[-1].rsplit('.', 1)[0]
+        current = {'START': 'Aktuell: ' if running else 'Abgebrochen bei: ', 'OK': 'Zuletzt fertig: '}.get(word, 'Zuletzt fehlgeschlagen: ') + title
+    return {'running': running, 'done': done, 'savedGB': round(saved / 1e9), 'queue': queue, 'current': current}
+
+def center():
+    q = None
+    try: q = downloads_full()
+    except Exception: pass
+    s = cached('centerstore', 600, storage_detail)
+    return {'services': services(), 'stuck': stuck(), 'hevc': cached('hevcjob', 30, hevc_job),
+            'cacheFree': s.get('cacheFree'), 'cacheTotal': s.get('cacheTotal'), 'nVideos': s.get('nVideos'), 'nVideoHevc': s.get('nVideoHevc'),
+            'paused': bool(q and q['paused']), 'downloads': q['count'] if q else None}
+
+def top(stat):
+    d = jget('%s/api/v2?apikey=%s&cmd=get_home_stats&time_range=30&stats_count=4&stat_id=%s' % (TAU[0], TAU[1], stat), None, 20)['response']['data']
+    rows = d.get('rows', []) if isinstance(d, dict) else d[0].get('rows', []) if d else []
+    return [{'title': r.get('title', ''), 'plays': r.get('total_plays', 0), 'thumb': r.get('thumb') or r.get('grandparent_thumb') or ''} for r in rows[:4]]
+
+def latest(env, who, what, namekey):
+    d = app_get(env, 'v1', '/history?pageSize=80&sortKey=date&sortDirection=descending&includeArtist=true&includeAuthor=true&includeAlbum=true&includeBook=true', 30)
+    out, seen = [], set()
+    for r in d.get('records', []):
+        ev = str(r.get('eventType', ''))
+        if 'mported' not in ev: continue
+        t = (r.get(what) or {}).get('title') or r.get('sourceTitle', '')
+        if t in seen: continue
+        seen.add(t); out.append({'title': str(t)[:70], 'by': str((r.get(who) or {}).get(namekey, ''))[:50], 'date': r.get('date', '')})
+        if len(out) == 3: break
+    return out
+
+def stats():
+    out = {}
+    def part(k, fn):
+        try: out[k] = fn()
+        except Exception: out[k] = None
+    def sab():
+        d = jget('%s/api?apikey=%s&output=json&mode=server_stats' % SAB, None, 20)
+        days = {}
+        for srv in d.get('servers', {}).values():
+            for k, v in srv.get('daily', {}).items(): days[k] = days.get(k, 0) + v
+        today = time.localtime()
+        keys = [time.strftime('%Y-%m-%d', time.localtime(time.mktime((today.tm_year, today.tm_mon, today.tm_mday - i, 12, 0, 0, 0, 0, -1)))) for i in range(13, -1, -1)]
+        return {'day': d.get('day', 0), 'week': d.get('week', 0), 'month': d.get('month', 0), 'total': d.get('total', 0), 'days': [[k, days.get(k, 0)] for k in keys]}
+    part('sab', sab)
+    part('movies', lambda: top('top_movies'))
+    part('tv', lambda: top('top_tv'))
+    part('books', lambda: latest('CHAPTARR', 'author', 'book', 'authorName'))
+    part('music', lambda: latest('LIDARR', 'artist', 'album', 'artistName'))
+    return out
+
+def rescan():
+    ok = 0
+    for _, env, ver in APPS[:3]:
+        try: ok += app_post(env, ver, '/command', {'name': 'RefreshMonitoredDownloads'})
+        except Exception: pass
+    return ok == 3
+
+lastIndexers = {}
+
+def test_indexers():
+    """Tests all enabled indexers in Prowlarr and remembers the result per indexer."""
+    base, key = E('PROWLARR_URL', '').rstrip('/'), E('PROWLARR_KEY', '')
+    try:
+        names = {i['id']: i['name'] for i in app_get('PROWLARR', 'v1', '/indexer') if i.get('enable')}
+        req = urllib.request.Request(base + '/api/v1/indexer/testall', data=b'{}', headers={'X-Api-Key': key, 'Content-Type': 'application/json'})
+        try:
+            with urllib.request.urlopen(req, timeout=150) as r: res = json.loads(r.read())
+        except urllib.error.HTTPError as e:
+            if e.code != 400: return False
+            res = json.loads(e.read())  # 400 = at least one indexer failed
+        items = []
+        for x in res:
+            if x.get('id') not in names: continue
+            why = '; '.join(str(f.get('errorMessage', '')) for f in x.get('validationFailures') or [])
+            why = re.sub(r'(https?://[^\s?]+)\?\S+', r'\1', SECRET.sub(r'\1***', why))
+            items.append({'name': names[x['id']], 'ok': bool(x.get('isValid')), 'msg': why[:200]})
+        lastIndexers.clear(); lastIndexers.update({'at': time.time(), 'items': sorted(items, key=lambda i: (i['ok'], i['name'].lower()))})
+        return True
+    except Exception: return False
+
+def trim():
+    return on_host('trim', '/bin/sh', '-c', '/sbin/fstrim /mnt/cache; /sbin/fstrim /var/lib/docker')
+
+# Apps area: load, history, network, log, recently watched
+import collections
+HIST = collections.deque(maxlen=1440)
+
+def history_sampler():
+    try: HIST.extend(json.loads((DATA / 'history.json').read_text()))
+    except Exception: pass
+    n = 0
+    while True:
+        with lock: s = state['data'].get('system')
+        if s:
+            ram = s.get('ram') or {}
+            pct = ram.get('percent') if isinstance(ram, dict) else ram
+            if pct is None and isinstance(ram, dict) and ram.get('total'): pct = round(100 * ram.get('used', 0) / ram['total'])
+            HIST.append([int(time.time()), s.get('cpu'), s.get('cpuTemp'), pct, s.get('hddMax')])
+            n += 1
+            if n % 5 == 1:
+                try: (DATA / 'history.json').write_text(json.dumps(list(HIST)))
+                except Exception: pass
+        time.sleep(60)
+
+def one_stat(c, out):
+    try:
+        st, b = dk('GET', '/containers/%s/stats?stream=false' % c['Id'])
+        d = json.loads(b); cp, pr, m = d['cpu_stats'], d['precpu_stats'], d['memory_stats']
+        sysd = cp.get('system_cpu_usage', 0) - pr.get('system_cpu_usage', 0)
+        used = cp['cpu_usage']['total_usage'] - pr['cpu_usage']['total_usage']
+        cpu = 100.0 * used / sysd if sysd > 0 else 0
+        mem = max(0, m.get('usage', 0) - m.get('stats', {}).get('inactive_file', 0))
+        out.append({'name': c['Names'][0][1:], 'cpu': round(cpu, 1), 'mem': mem})
+    except Exception: pass
+
+def app_top():
+    st, b = dk('GET', '/containers/json')
+    out = []
+    ts = [threading.Thread(target=one_stat, args=(c, out)) for c in json.loads(b) if not (c.get('Labels') or {}).get('dashboard.helper')]
+    for t in ts: t.start()
+    for t in ts: t.join(25)
+    return {'cpu': sorted(out, key=lambda x: -x['cpu'])[:8], 'mem': sorted(out, key=lambda x: -x['mem'])[:8], 'count': len(out)}
+
+def ping(host, port):
+    t = time.time()
+    try:
+        socket.create_connection((host, port), 3).close()
+        return round((time.time() - t) * 1000, 1)
+    except Exception: return None
+
+ROUTER = os.environ.get('ROUTER_IP', '192.168.178.1')
+
+def fritz(control, service, action):
+    """Queries the FRITZ!Box via UPnP (without login)."""
+    ns = 'urn:schemas-upnp-org:service:%s:1' % service
+    body = ('<?xml version="1.0"?><s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/" '
+            's:encodingStyle="http://schemas.xmlsoap.org/soap/encoding/"><s:Body><u:%s xmlns:u="%s"/></s:Body></s:Envelope>') % (action, ns)
+    req = urllib.request.Request('http://%s:49000/igdupnp/control/%s' % (ROUTER, control), body.encode(),
+                                 {'Content-Type': 'text/xml; charset="utf-8"', 'SOAPAction': '%s#%s' % (ns, action)})
+    with urllib.request.urlopen(req, timeout=4) as r:
+        return dict(re.findall(r'<New(\w+)>([^<]*)<', r.read().decode('utf-8', 'replace')))
+
+def run_in(container, script):
+    """Runs a read-only command in a running container; '' if that is not possible."""
+    try:
+        st, b = dk('POST', '/containers/%s/exec' % container, {'Cmd': ['sh', '-c', script], 'AttachStdout': True, 'Tty': True})
+        if st != 201: return ''
+        st, b = dk('POST', '/exec/%s/start' % json.loads(b)['Id'], {'Detach': False, 'Tty': True})
+        return b.decode('utf-8', 'replace').replace('\r', '') if st == 200 else ''
+    except Exception: return ''
+
+def nic_bytes(text, name):
+    m = re.search(r'^\s*%s:\s*(.*)$' % name, text, re.M)
+    if not m: return None
+    f = m.group(1).split()
+    return int(f[0]), int(f[8])
+
+def app_net():
+    wan = {}
+    try:
+        for c in (('WANCommonIFC1', 'WANCommonInterfaceConfig', 'GetCommonLinkProperties'), ('WANCommonIFC1', 'WANCommonInterfaceConfig', 'GetAddonInfos'),
+                  ('WANIPConn1', 'WANIPConnection', 'GetStatusInfo'), ('WANIPConn1', 'WANIPConnection', 'GetExternalIPAddress')):
+            wan.update(fritz(*c))
+    except Exception: pass
+    num = lambda k: int(wan[k]) if wan.get(k, '').isdigit() else None
+    inet = {'ok': wan.get('ConnectionStatus') == 'Connected', 'reachable': bool(wan), 'type': wan.get('WANAccessType', ''),
+            'since': num('Uptime'), 'ip': wan.get('ExternalIPAddress', ''), 'dns': [wan[k] for k in ('DNSServer1', 'DNSServer2') if wan.get(k)],
+            'ping': ping('1.1.1.1', 443), 'down': num('ByteReceiveRate'), 'up': num('ByteSendRate'),
+            'maxDown': num('Layer1DownstreamMaxBitRate'), 'maxUp': num('Layer1UpstreamMaxBitRate'),
+            'totalDown': num('X_AVM_DE_TotalBytesReceived64'), 'totalUp': num('X_AVM_DE_TotalBytesSent64')}
+    # The display runs in the server's network, so the real network cards are visible there
+    raw = run_in('dashboard-kiosk', 'cat /proc/net/dev; sleep 1; echo ===; cat /proc/net/dev; echo ===; cat /sys/class/net/bond0/speed').split('===')
+    server = {'ip': os.environ.get('SERVER_IP', ''), 'gateway': ROUTER, 'link': None, 'down': None, 'up': None}
+    if len(raw) == 3:
+        a, b = nic_bytes(raw[0], 'bond0'), nic_bytes(raw[1], 'bond0')
+        if a and b: server.update(down=b[0] - a[0], up=b[1] - a[1])
+        if raw[2].strip().isdigit(): server['link'] = int(raw[2].strip())
+    vpn = []
+    for name, container, nic in (('SABnzbd', 'binhex-sabnzbdvpn', 'wg0'), ('qBittorrent', 'binhex-qbittorrentvpn', 'tun0')):
+        got = nic_bytes(run_in(container, 'cat /proc/net/dev'), nic)
+        vpn.append({'name': name, 'ok': got is not None, 'down': got[0] if got else None, 'up': got[1] if got else None,
+                    'type': 'WireGuard' if nic == 'wg0' else 'OpenVPN', **(vpn_place(container, nic) if got else {})})
+    return {'inet': inet, 'server': server, 'vpn': vpn}
+
+VPN_CITIES = {'ams': 'Amsterdam', 'ber': 'Berlin', 'cdg': 'Paris', 'fra': 'Frankfurt', 'prg': 'Prag', 'waw': 'Warschau', 'zrh': 'Zürich'}
+
+def vpn_place(container, nic):
+    """Active server according to the container's settings/log. A location is only named if the server name reveals it."""
+    log = '/config/supervisord.log'
+    if nic == 'wg0':  # read only the server line, the file also contains the private key
+        line = run_in(container, "grep -i '^ *Endpoint' /config/wireguard/wg0.conf | head -1")
+        m = re.search(r'=\s*([^:\s]+):\d+', line)
+    else:
+        line = run_in(container, "grep -a 'Peer Connection Initiated' %s | tail -1" % log)
+        m = re.search(r'\[([a-z0-9.-]+)\] Peer Connection', line)
+    host = m.group(1) if m else ''
+    name = re.match(r'([a-z]{3})-\d+', host)
+    ip = re.findall(r'external IP address (\d+\.\d+\.\d+\.\d+)', run_in(container, "grep -a 'external IP address' %s | tail -1" % log))
+    return {'city': VPN_CITIES.get(name.group(1), '') if name else '', 'host': host.split('.vpn.')[0], 'exit': ip[-1] if ip else ''}
+
+SECRET = re.compile(r'(?i)((?:api_?key|token|passw(?:or)?d|passkey|secret|\br)=)[^&\s"\']+')
+
+def app_log():
+    out = []
+    for name, env, ver in APPS:
+        try:
+            for r in app_get(env, ver, '/log?page=1&pageSize=8&level=error&sortKey=time&sortDirection=descending', 10).get('records', []):
+                msg = SECRET.sub(r'\1***', str(r.get('message', '')))
+                out.append({'app': name, 'time': r.get('time', ''), 'msg': re.sub(r'(https?://[^\s?]+)\?\S+', r'\1', msg)[:260]})
+        except Exception: pass
+    return {'items': sorted(out, key=lambda x: x['time'], reverse=True)[:30]}
+
+def app_watched():
+    d = jget('%s/api/v2?apikey=%s&cmd=get_history&length=14' % TAU, None, 20)['response']['data']['data']
+    return {'items': [{'title': r.get('full_title', ''), 'user': r.get('friendly_name', ''), 'date': int(r.get('date') or 0), 'pct': int(r.get('percent_complete') or 0),
+                       'thumb': r.get('thumb', ''), 'player': r.get('player', '')} for r in d]}
+
+# TRIM schedule: the same setting as in Unraid under Settings > Scheduler > TRIM
+TRIM_PLAN = {1: ('2', '3'), 3: ('1', '*/8'), 4: ('1', '*/6'), 6: ('1', '*/4'), 12: ('1', '*/2')}
+
+def app_trim():
+    f = host_files('/boot/config/plugins/dynamix/ssd-trim.cron')
+    line = next((l for l in next(iter(f.values()), b'').decode().splitlines() if 'ssd_trim' in l), '')
+    hour = (line.split() + ['', ''])[1]
+    per = next((n for n, (m, h) in TRIM_PLAN.items() if h == hour or (n == 1 and hour.isdigit())), 0)
+    return {'per': per, 'free': center().get('cacheFree'), 'running': busy() == 'trim'}
+
+def trim_plan(name):
+    if not str(name).isdigit() or int(name) not in TRIM_PLAN: return False
+    mode, hour = TRIM_PLAN[int(name)]
+    script = ('cd /boot/config/plugins/dynamix && cp dynamix.cfg dynamix.cfg.bak-dashboard && cp ssd-trim.cron ssd-trim.cron.bak-dashboard; '
+              'sed -i \'/^\\[ssd\\]/,/^\\[[a-rt-z]/{s#^hour=.*#hour="%s"#;s#^mode=.*#mode="%s"#;s#^min=.*#min="0"#}\' dynamix.cfg && '
+              'printf "# Generated TRIM schedule:\\n0 %s * * * /usr/local/emhttp/plugins/dynamix/scripts/ssd_trim cron|logger &> /dev/null\\n" > ssd-trim.cron && '
+              '/usr/local/sbin/update_cron') % (hour, mode, hour)
+    name = HELPER + '-plan'
+    dk('DELETE', '/containers/%s?force=1' % name)
+    st, _ = dk('POST', '/containers/create?name=' + name, {'Image': 'dashboard:latest', 'Labels': {'dashboard.helper': '1'},
+               'Cmd': ['nsenter', '-t', '1', '-m', '-u', '-i', '-n', '-p', '--', '/bin/sh', '-c', script],
+               'HostConfig': {'Privileged': True, 'PidMode': 'host', 'NetworkMode': 'none'}})
+    ok = st == 201 and dk('POST', '/containers/%s/start' % name)[0] == 204
+    if ok:
+        st, b = dk('POST', '/containers/%s/wait' % name)
+        ok = st == 200 and json.loads(b).get('StatusCode') == 0
+    dk('DELETE', '/containers/%s?force=1' % name)
+    cache.pop('app-trim', None)
+    return ok
+
+APPDATA = {'trim': (5, app_trim), 'top': (10, app_top), 'net': (4, app_net), 'log': (60, app_log), 'watched': (60, app_watched)}
+
+def app_data(name):
+    if name == 'indexers': return lastIndexers or {'items': []}
+    if name == 'history': return {'items': list(HIST)[::max(1, len(HIST) // 240)]}
+    ttl, fn = APPDATA[name]
+    return cached('app-' + name, ttl, fn)
 
 class H(BaseHTTPRequestHandler):
     def log_message(self, *a): pass
@@ -804,6 +1145,7 @@ class H(BaseHTTPRequestHandler):
             if p in ('/', '/index.html'): self.send(200, 'text/html; charset=utf-8', INDEX, {'Cache-Control': 'no-cache'})
             elif p == '/api/data':
                 with lock: d = state['data']
+                d = dict(d, uptime=int(float(read('/proc/uptime', '0').split()[0])))
                 self.send(200, 'application/json', json.dumps(d).encode(), {'Cache-Control': 'no-store'})
             elif p.startswith('/poster/'):
                 parts = p.split('/')
@@ -832,6 +1174,9 @@ class H(BaseHTTPRequestHandler):
             elif p == '/api/downloads': self.send(200, 'application/json', json.dumps(downloads_full()).encode(), {'Cache-Control': 'no-store'})
             elif p == '/api/search': self.send(200, 'application/json', json.dumps(search(urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query).get('q', [''])[0])).encode(), {'Cache-Control': 'no-store'})
             elif p == '/api/lookup': self.send(200, 'application/json', json.dumps(lookup_detail(urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query).get('key', [''])[0])).encode(), {'Cache-Control': 'no-store'})
+            elif p.startswith('/api/app/'): self.send(200, 'application/json', json.dumps(app_data(p[9:])).encode(), {'Cache-Control': 'no-store'})
+            elif p == '/api/center': self.send(200, 'application/json', json.dumps(center()).encode(), {'Cache-Control': 'no-store'})
+            elif p == '/api/stats': self.send(200, 'application/json', json.dumps(cached('stats', 300, stats)).encode(), {'Cache-Control': 'no-store'})
             elif p == '/api/timeline': self.send(200, 'application/json', json.dumps(timeline()).encode(), {'Cache-Control': 'no-store'})
             elif p == '/api/discover':
                 a = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query); g = lambda k: a.get(k, [''])[0]
@@ -867,4 +1212,5 @@ if __name__ == '__main__':
     threading.Thread(target=worker, daemon=True).start()
     threading.Thread(target=cpu_sampler, daemon=True).start()
     threading.Thread(target=warm, daemon=True).start()
+    threading.Thread(target=history_sampler, daemon=True).start()
     ThreadingHTTPServer(('0.0.0.0', int(E('PORT', '8080'))), H).serve_forever()
